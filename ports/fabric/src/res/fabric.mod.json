@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "logiclib",
+  "version": "${version}",
+  "name": "LogicLib",
+  "description": "Shared code that CosmicLogic's mods run on. Adds nothing by itself.",
+  "authors": ["CosmicLogic"],
+  "contact": {
+    "homepage": "https://www.curseforge.com/minecraft/mc-mods/logiclib",
+    "sources": "https://github.com/CosmicLogic0/logiclib",
+    "issues": "https://github.com/CosmicLogic0/logiclib/issues"
+  },
+  "license": "MIT",
+  "icon": "logiclib.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.cosmiclogic.logiclib.LogicLibFabric"],
+    "client": ["com.cosmiclogic.logiclib.LogicLibFabricClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.14.0",
+    "minecraft": "${mcdep}",
+    "java": ">=${java}"
+  }
+}

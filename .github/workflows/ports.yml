@@ -33,7 +33,7 @@ jobs:
           inc = []
           for loader, mc in [(r[0], r[1]) for r in rows('.github/ports.txt')]:
               if only and (loader, mc) not in only: continue
-              d = {'forge': 'ports/forge', 'neoforge': 'ports/forge', 'neoforge120': 'ports/forge', 'forge26': 'ports/forge-26', 'neoforge26': 'ports/neoforge-26', 'forge112': 'ports/forge-1.12.2'}[loader]
+              d = {'forge': 'ports/forge', 'neoforge': 'ports/forge', 'neoforge120': 'ports/forge', 'forge26': 'ports/forge-26', 'neoforge26': 'ports/neoforge-26', 'forge112': 'ports/forge-1.12.2', 'fabric': 'ports/fabric', 'fabric26': 'ports/fabric-26'}[loader]
               def v(s): return [int(x) for x in s.split('.')] + [0] * (3 - len(s.split('.')))
               j = 25 if loader.endswith('26') else (21 if v(mc) >= [1, 20, 5] else 17 if v(mc) >= [1, 18] else 8)
               lid = 'forge' if loader == 'forge112' else loader.replace('26', '')
@@ -77,6 +77,9 @@ jobs:
             neoforge26) P="$mc"; case "$P" in *.*.*) ;; *) P="$P.0" ;; esac
                 F=$(curl -s https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml | grep -oE "<version>$P\.[0-9]+(-beta)?</version>" | sed 's/<[^>]*>//g' | sort -V | tail -1)
                 echo "args=-Pneo_version=$F" >> "$GITHUB_OUTPUT"; echo "lv=$F" >> "$GITHUB_OUTPUT"; echo "NeoForge $F" ;;
+            fabric*) FL=$(curl -s https://meta.fabricmc.net/v2/versions/loader | python3 -c 'import json,sys; print(next(x["version"] for x in json.load(sys.stdin) if x["stable"]))')
+                FI=$(curl -s https://meta.fabricmc.net/v2/versions/installer | python3 -c 'import json,sys; print(next(x["version"] for x in json.load(sys.stdin) if x["stable"]))')
+                echo "args=-Ploader_version=$FL" >> "$GITHUB_OUTPUT"; echo "lv=$FL" >> "$GITHUB_OUTPUT"; echo "inst=$FI" >> "$GITHUB_OUTPUT"; echo "Fabric Loader $FL, installer $FI" ;;
           esac
       - name: Build
         id: build
@@ -106,9 +109,10 @@ jobs:
                     java -jar installer.jar --installServer . > install.log 2>&1 || (tail -40 install.log; exit 1); NAME=Forge ;;
             neoforge*) curl -fsSL -o installer.jar "https://maven.neoforged.net/releases/net/neoforged/neoforge/$LV/neoforge-$LV-installer.jar"
                     java -jar installer.jar --install-server . > install.log 2>&1 || (tail -40 install.log; exit 1); NAME=NeoForge ;;
+            fabric*) curl -fsSL -o fabric-server.jar "https://meta.fabricmc.net/v2/versions/loader/${{ matrix.mc }}/$LV/${{ steps.v.outputs.inst }}/server/jar"; NAME=Fabric ;;
           esac
           cp "../${{ steps.jar.outputs.file }}" mods/
-          if [ -f run.sh ]; then CMD="bash run.sh nogui"; else CMD="java -jar $(ls forge-*.jar | grep -v installer | head -1) nogui"; fi
+          if [ -f fabric-server.jar ]; then CMD="java -Xmx2G -jar fabric-server.jar nogui"; elif [ -f run.sh ]; then CMD="bash run.sh nogui"; else CMD="java -jar $(ls forge-*.jar | grep -v installer | head -1) nogui"; fi
           echo "start: $CMD"
           cd ..
           bash ci/server-test.sh server "LogicLib loaded on $NAME" -- $CMD 2>&1 | tee server-test.log
@@ -127,9 +131,9 @@ jobs:
         uses: headlesshq/mc-runtime-test@5.0.0
         with:
           mc: ${{ matrix.mc }}
-          modloader: ${{ startsWith(matrix.loader, 'neo') && 'neoforge' || 'forge' }}
+          modloader: ${{ startsWith(matrix.loader, 'fabric') && 'fabric' || (startsWith(matrix.loader, 'neo') && 'neoforge' || 'forge') }}
           # NeoForge 1.20.1 still runs Forge mods, and the test tool only has a Forge test mod for 1.20.1.
-          mc-runtime-test: ${{ (startsWith(matrix.loader, 'neo') && matrix.loader != 'neoforge120') && 'neoforge' || 'forge' }}
+          mc-runtime-test: ${{ startsWith(matrix.loader, 'fabric') && 'fabric' || ((startsWith(matrix.loader, 'neo') && matrix.loader != 'neoforge120') && 'neoforge' || 'forge') }}
           java: ${{ matrix.java }}
       - name: Creator server check (added once, marker written)
         id: cs

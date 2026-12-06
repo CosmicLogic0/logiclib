@@ -1,0 +1,51 @@
+// LogicLib for Fabric on Minecraft 1.16.5 - 1.21.11 (the versions that still use obfuscated names), built with Fabric Loom.
+// Same code as every other version: ../src/common + ../src/fabric with //#if blocks (see ../shared.gradle).
+// Build setup copied from CosmicLogic0/villager-reroller ports/fabric.
+// LogicLib itself does NOT need Fabric API (mods that use LogicLib usually do, and declare it themselves).
+plugins {
+    id 'fabric-loom' version "${loom_version}"
+}
+
+apply from: '../shared.gradle'
+def mcv = project.minecraft_version as String
+def javaVer = (project.findProperty('java_version') ?: vrJavaFor(mcv)) as int
+def java8 = javaVer < 16
+
+version = "${project.mod_version}"
+group = 'com.cosmiclogic.logiclib'
+base { archivesName = "logiclib-fabric-${mcv}" }
+
+repositories { mavenCentral() }
+dependencies {
+    minecraft "com.mojang:minecraft:${mcv}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    if (java8) { annotationProcessor 'com.pkware.jabel:jabel-javac-plugin:1.0.1-1'; compileOnly 'com.pkware.jabel:jabel-javac-plugin:1.0.1-1' }
+}
+
+def gen = layout.buildDirectory.dir('gen-src').get().asFile
+def ctx = [mc: mcv, FABRIC: true, FORGE: false, NEOFORGE: false, JAVA8: java8, RELOCATE: false]
+tasks.register('llSources') {
+    inputs.dir('../src'); inputs.property('ctx', ctx.toString())
+    outputs.dir(gen)
+    doLast { vrGenerate(['../src/fabric', '../src/common'], gen, ctx) }
+}
+def assets = layout.buildDirectory.dir('assets-res')
+tasks.register('llAssets', Sync) { from('../../common/src/main/resources') { include 'logiclib.png' }; into assets }
+sourceSets.main.java.srcDirs = [gen]
+sourceSets.main.resources.srcDirs = ['src/res', '../res-fabric', assets]
+compileJava.dependsOn 'llSources'
+processResources.dependsOn 'llAssets'
+tasks.matching { it.name == 'sourcesJar' }.configureEach { dependsOn 'llSources', 'llAssets' }
+
+def mcdep = project.findProperty('mc_dep') ?: mcv
+processResources {
+    inputs.property 'v', "${project.version} ${mcdep} ${javaVer}"
+    filesMatching('fabric.mod.json') { expand 'version': project.version, 'mcdep': mcdep, 'java': javaVer }
+}
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = javaVer
+    if (java8) { sourceCompatibility = '17'; options.compilerArgs += ['-Xlint:-options'] }   // Jabel: modern syntax, Java 8 classes
+}
+tasks.named('test') { enabled = false }

@@ -1,5 +1,5 @@
 # Every extra build of LogicLib (the main 1.21.1 MultiLoader build is build.yml): <loader> <minecraft>
-# loader: forge / neoforge (ports/forge, Architectury Loom), neoforge120 (the Forge 1.20.1 jar on NeoForge 1.20.1), forge26 / neoforge26 (ports/forge-26, ports/neoforge-26), forge112 (ports/forge-1.12.2, RetroFuturaGradle)
+# loader: forge / neoforge (ports/forge, Architectury Loom), neoforge120 (the Forge 1.20.1 jar on NeoForge 1.20.1), forge26 / neoforge26 (ports/forge-26, ports/neoforge-26), forge112 (ports/forge-1.12.2, RetroFuturaGradle), fabric (ports/fabric, Fabric Loom), fabric26 (ports/fabric-26, non-remapping Loom)
 forge 1.21.11
 forge 1.21.1
 forge 1.20.1
@@ -16,3 +16,12 @@ neoforge26 26.3
 neoforge26 26.2
 neoforge26 26.1.2
 forge112 1.12.2
+fabric 1.21.11
+fabric 1.21.1
+fabric 1.20.1
+fabric 1.19.2
+fabric 1.18.2
+fabric 1.16.5
+fabric26 26.3
+fabric26 26.2
+fabric26 26.1.2

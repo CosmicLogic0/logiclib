@@ -1,0 +1,40 @@
+// LogicLib for Fabric on Minecraft 26.x. 26.x is unobfuscated, so this uses Loom's non-remapping plugin
+// (no mappings, no modImplementation). Same code as every other version: ../src/common + ../src/fabric with //#if blocks.
+// Build setup copied from CosmicLogic0/villager-reroller (its main 26.x build).
+plugins {
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+apply from: '../shared.gradle'
+def mcv = project.minecraft_version as String
+version = "${project.mod_version}"
+group = 'com.cosmiclogic.logiclib'
+base { archivesName = "logiclib-fabric-${mcv}" }
+
+dependencies {
+    minecraft "com.mojang:minecraft:${mcv}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+}
+
+def gen = layout.buildDirectory.dir('gen-src').get().asFile
+def ctx = [mc: mcv, FABRIC: true, FORGE: false, NEOFORGE: false, JAVA8: false, RELOCATE: false]
+tasks.register('llSources') {
+    inputs.dir('../src'); inputs.property('ctx', ctx.toString())
+    outputs.dir(gen)
+    doLast { vrGenerate(['../src/fabric', '../src/common'], gen, ctx) }
+}
+def assets = layout.buildDirectory.dir('assets-res')
+tasks.register('llAssets', Sync) { from('../../common/src/main/resources') { include 'logiclib.png' }; into assets }
+sourceSets.main.java.srcDirs = [gen]
+sourceSets.main.resources.srcDirs = ['../fabric/src/res', '../res-fabric', assets]
+compileJava.dependsOn 'llSources'
+processResources.dependsOn 'llAssets'
+tasks.matching { it.name == 'sourcesJar' }.configureEach { dependsOn 'llSources', 'llAssets' }
+
+def mcdep = project.findProperty('mc_dep') ?: mcv
+processResources {
+    inputs.property 'v', "${project.version} ${mcdep}"
+    filesMatching('fabric.mod.json') { expand 'version': project.version, 'mcdep': mcdep, 'java': 25 }
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.release = 25 }
+java { sourceCompatibility = JavaVersion.VERSION_25; targetCompatibility = JavaVersion.VERSION_25 }
