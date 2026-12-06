@@ -125,6 +125,9 @@ jobs:
           # mc-runtime-test gives the game the current JAVA_HOME, so point it at the Java this version needs
           # (otherwise 1.16.5 gets Java 25 and HeadlessMC can't install Forge).
           echo "JAVA_HOME=$(eval echo \$JAVA_HOME_${{ matrix.java }}_X64)" >> "$GITHUB_ENV"
+      - name: Refresh apt (the client test installs graphics packages)
+        if: always() && steps.jar.outputs.file != ''
+        run: sudo apt-get update -qq || true
       - name: Client test (real game)
         id: client
         if: always() && steps.jar.outputs.file != ''
