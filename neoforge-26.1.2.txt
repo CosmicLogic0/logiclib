@@ -1,0 +1,15 @@
+FAIL build=failure server=skipped client=skipped creator-server=skipped (26.1.2.130)
+* What went wrong:
+A problem occurred configuring root project 'logiclib-neoforge-26'.
+> Could not resolve all artifacts for configuration 'classpath'.
+   > Could not resolve com.google.code.gson:gson:2.10.1.
+     Required by:
+         buildscript of root project 'logiclib-neoforge-26' > net.neoforged.moddev:net.neoforged.moddev.gradle.plugin:2.0.148 > net.neoforged:moddev-gradle:2.0.148 > gradle.plugin.org.jetbrains.gradle.plugin.idea-ext:gradle-idea-ext:1.2
+      > Could not resolve com.google.code.gson:gson:2.10.1.
+         > Could not get resource 'https://plugins.gradle.org/m2/com/google/code/gson/gson/2.10.1/gson-2.10.1.pom'.
+            > Could not GET 'https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.10.1/gson-2.10.1.pom'. Received status code 429 from server: Too Many Requests
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+> Get more help at https://help.gradle.org.
