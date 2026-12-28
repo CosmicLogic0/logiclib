@@ -1,7 +1,7 @@
 # Builds LogicLib for every loader + Minecraft version in .github/ports.txt, then tests each one for real:
 # a dedicated server, and the real client (mc-runtime-test) including the "add Logic Survival once" feature.
 # If .github/ports-only.txt lists "<loader> <mc>" lines, only those run.
-# Results (one text file per build + the jars) go to the "port-results" branch.
+# Results (one text file per build + the jars) go to the "port-results" branch ("port-results-<branch>" when run on another branch).
 # Setup copied from CosmicLogic0/death-breakdown (originally villager-reroller) .github/workflows/ports.yml.
 name: Ports (all versions)
 
@@ -128,6 +128,15 @@ jobs:
       - name: Refresh apt (the client test installs graphics packages)
         if: always() && steps.jar.outputs.file != ''
         run: sudo apt-get update -qq || true
+      - name: Client test mod (built from source where it has no release yet)
+        id: tm
+        if: always() && steps.jar.outputs.file != ''
+        run: |
+          set -o pipefail
+          case "${{ matrix.loader }}" in fabric*) L=fabric ;; neoforge120|forge*) L=forge ;; *) L=neoforge ;; esac
+          before=$(ls run/mods | wc -l)
+          JAVA_HOME="$JAVA_HOME_25_X64" bash ci/get-testmod.sh "${{ matrix.mc }}" "$L" run/mods 2>&1 | tee testmod.log
+          [ "$(ls run/mods | wc -l)" -gt "$before" ] && echo "own=yes" >> "$GITHUB_OUTPUT" || true
       - name: Client test (real game)
         id: client
         if: always() && steps.jar.outputs.file != ''
@@ -136,7 +145,7 @@ jobs:
           mc: ${{ matrix.mc }}
           modloader: ${{ startsWith(matrix.loader, 'fabric') && 'fabric' || (startsWith(matrix.loader, 'neo') && 'neoforge' || 'forge') }}
           # NeoForge 1.20.1 still runs Forge mods, and the test tool only has a Forge test mod for 1.20.1.
-          mc-runtime-test: ${{ startsWith(matrix.loader, 'fabric') && 'fabric' || ((startsWith(matrix.loader, 'neo') && matrix.loader != 'neoforge120') && 'neoforge' || 'forge') }}
+          mc-runtime-test: ${{ steps.tm.outputs.own == 'yes' && 'none' || (startsWith(matrix.loader, 'fabric') && 'fabric' || ((startsWith(matrix.loader, 'neo') && matrix.loader != 'neoforge120') && 'neoforge' || 'forge')) }}
           java: ${{ matrix.java }}
       - name: Creator server check (added once, marker written)
         id: cs
@@ -173,6 +182,7 @@ jobs:
           print('\n'.join(out[:120]))
           PY
           fi
+          if [ "${{ steps.tm.outcome }}" = failure ]; then echo "--- test mod build ---" >> "$R"; grep -E "error:|What went wrong|FAILED|Could not" -A4 testmod.log | head -40 >> "$R"; fi
           if [ "$C" = failure ]; then echo "--- client ---" >> "$R"; ls run 2>/dev/null | head -20 >> "$R"; for L in run/logs/latest.log run/logs/debug.log; do [ -f "$L" ] && { echo "[$L]"; grep -E "ERROR|Exception|Caused by|FATAL|mc-runtime-test|McRuntimeTest" "$L" | head -25; tail -15 "$L"; } >> "$R"; done; fi
           if [ "$S" = failure ] && [ -f server-test.log ]; then echo "--- server ---" >> "$R"; grep -E "::error|selftest|Exception|ERROR|Caused by" server-test.log | head -40 >> "$R"; fi
           cat "$R" | head -60
@@ -205,4 +215,5 @@ jobs:
           echo "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" > RUN
           { for f in *.txt; do echo "$(basename "$f" .txt): $(head -1 "$f" | cut -c1-140)"; done; } > SUMMARY
           git add -A; git commit -qm "results for ${GITHUB_SHA}"
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" port-results
+          B=port-results; [ "$GITHUB_REF_NAME" = main ] || B="port-results-$GITHUB_REF_NAME"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" "port-results:$B"
