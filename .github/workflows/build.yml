@@ -91,6 +91,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - name: Refresh apt (the client test installs graphics packages)
+        run: sudo apt-get update -qq || true
       - name: Run the Minecraft client
         uses: headlesshq/mc-runtime-test@5.0.0
         with:
