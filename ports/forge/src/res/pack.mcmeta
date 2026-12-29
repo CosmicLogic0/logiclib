@@ -1,1 +1,1 @@
-{ "pack": { "description": "LogicLib resources", "pack_format": ${pack} } }
+{ "pack": { "description": "LogicLib resources", ${packLine} } }

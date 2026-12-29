@@ -31,5 +31,6 @@ public final class LogicLib {
     /** Called once by the loader-specific entrypoint. */
     public static void init() {
         LOG.info("{} loaded on {}", MOD_NAME, com.cosmiclogic.logiclib.platform.Services.PLATFORM.getPlatformName());
+        com.cosmiclogic.logiclib.config.ConfigSelfTest.runIfAsked();
     }
 }

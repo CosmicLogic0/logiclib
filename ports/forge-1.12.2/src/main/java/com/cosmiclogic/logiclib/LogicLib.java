@@ -20,7 +20,7 @@ public final class LogicLib {
 
     public static final String MOD_ID = "logiclib";
     public static final String MOD_NAME = "LogicLib";
-    public static final String VERSION = "0.1.0";
+    public static final String VERSION = "0.2.0";
     public static final Logger LOG = LogManager.getLogger(MOD_NAME);
 
     @Mod.EventHandler
@@ -35,6 +35,7 @@ public final class LogicLib {
     /** Logs that LogicLib is running (same line on every version). */
     public static void init() {
         LOG.info("{} loaded on {}", MOD_NAME, Services.PLATFORM.getPlatformName());
+        com.cosmiclogic.logiclib.config.ConfigSelfTest.runIfAsked();
     }
 
     /** In its own class so dedicated servers never load client code. */

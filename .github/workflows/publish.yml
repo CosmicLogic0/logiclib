@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run: {description: "Only check, don't upload", default: 'true'}
-      ids: {description: 'Builds to upload, space separated (e.g. forge-26.4 fabric-26.4)', required: true}
+      ids: {description: 'Builds to upload, space separated (e.g. forge-26.4 fabric-26.4), or all', required: true}
       results: {description: 'Branch with the tested jars', default: 'port-results'}
 permissions:
   contents: read
@@ -19,19 +19,25 @@ jobs:
         run: |
           git clone -q --depth 1 -b "$RESULTS" "https://github.com/${{ github.repository }}" pr
           python3 - <<'PY'
-          import json, os
+          import json, os, re
           passed = {l.split(':')[0] for l in open('pr/SUMMARY') if ': PASS ' in l}
           text = open('CHANGELOG.md', encoding='utf-8').read()
           start = text.index('\n## ') + 1; end = text.find('\n## ', start)
           names = {'forge': 'Forge', 'neoforge': 'NeoForge', 'fabric': 'Fabric'}
           plan = []
-          for i in os.environ['IDS'].split():
+          version = re.search(r'^version=(.*)$', open('gradle.properties').read(), re.M).group(1).strip()
+          assert text[start:].startswith(f'## {version}'), 'the newest changelog entry is not for ' + version
+          lines = [l.split('#')[0].split() for l in open('.github/ports.txt')]
+          every = [f"{re.sub('(26|112)$', '', l[0])}-{l[1]}" for l in lines if l and l[0] != 'neoforge120']
+          assert not (os.environ['IDS'] == 'all' and 'neoforge120-1.20.1' not in passed), 'NeoForge 1.20.1 did not pass its tests'
+          java = lambda mc: 'Java 25' if mc.startswith('26.') else 'Java 21' if mc.startswith('1.21') else 'Java 8' if mc in ('1.12.2', '1.16.5') else 'Java 17'
+          for i in every if os.environ['IDS'] == 'all' else os.environ['IDS'].split():
               loader, mc = i.split('-')
-              assert mc.startswith('26.'), f'{i}: only 26.x builds are set up here (Java 25)'
+              loaders = ['Forge', 'NeoForge'] if i == 'forge-1.20.1' else [names[loader]]
               assert i in passed, f'{i} did not pass its tests'
-              plan.append(dict(host='minecraft.curseforge.com', project=1805820, path=f'pr/jars/logiclib-{i}-0.1.0.jar',
-                               displayName=f'LogicLib 0.1.0 ({names[loader]} {mc})', versions=[mc],
-                               tags=[names[loader], 'Java 25', 'Client', 'Server'], changelog=text[start:end].strip() + '\n'))
+              plan.append(dict(host='minecraft.curseforge.com', project=1805820, path=f'pr/jars/logiclib-{i}-{version}.jar',
+                               displayName=f'LogicLib {version} (' + '/'.join(loaders) + f' {mc})', versions=[mc],
+                               tags=loaders + [java(mc), 'Client', 'Server'], changelog=text[start:end].strip() + '\n'))
           json.dump(plan, open('plan.json', 'w'))
           PY
       - name: Upload

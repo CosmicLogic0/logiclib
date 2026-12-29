@@ -16,9 +16,9 @@ During development: run `gradlew publishToMavenLocal` here, then in the mod:
 repositories { mavenLocal() }
 dependencies {
     // common module: compileOnly against the common jar
-    compileOnly "com.cosmiclogic.logiclib:logiclib-common-1.21.1:0.1.0"
+    compileOnly "com.cosmiclogic.logiclib:logiclib-common-1.21.1:0.2.0"
     // loader modules: the matching loader jar
-    implementation "com.cosmiclogic.logiclib:logiclib-neoforge-1.21.1:0.1.0"   // or -forge-
+    implementation "com.cosmiclogic.logiclib:logiclib-neoforge-1.21.1:0.2.0"   // or -forge-
 }
 ```
 After LogicLib is on CurseForge, mods can use Curse Maven instead so GitHub Actions can build them.
@@ -27,6 +27,6 @@ After LogicLib is on CurseForge, mods can use Curse Maven instead so GitHub Acti
 | Class | What it does |
 |---|---|
 | `platform.Services.PLATFORM` | Loader name, `isModLoaded`, config folder, `isClient` |
-| `config.LogicConfig` | JSON config: `LogicConfig.create(MOD_ID, MyConfig.class, MyConfig::new).get()` |
+| `config.LogicConfig` | JSON config: `LogicConfig.create(MOD_ID, MyConfig.class, MyConfig::new).get()`. One bad value only resets that setting; `problems()` lists what was wrong; `@LogicConfig.Range(min, max)` limits numbers (0.2.0) |
 | `server.CreatorServer` | `CreatorServer.request(MOD_ID, config.addCreatorServer)` adds Logic Survival once across all mods |
 | `registry.LogicRegistry` | `LogicRegistry.register(Registries.ITEM, MOD_ID, "name", () -> new Item(...))` |

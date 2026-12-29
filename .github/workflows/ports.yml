@@ -100,7 +100,7 @@ jobs:
         id: server
         run: |
           J=${{ matrix.java }}; JH=$(eval echo \$JAVA_HOME_${J}_X64); export PATH="$JH/bin:$PATH"; java -version 2>&1 | head -1
-          mkdir -p server/mods && cd server
+          mkdir -p server/mods server/config && touch server/config/logiclib-selftest && cd server
           LV="${{ steps.v.outputs.lv }}"
           case "${{ matrix.loader }}" in
             neoforge120) curl -fsSL -o installer.jar "https://maven.neoforged.net/releases/net/neoforged/forge/$LV/forge-$LV-installer.jar"
@@ -158,14 +158,21 @@ jobs:
           grep -a -q "play.logicsurvival.fyi" run/servers.dat && echo "servers.dat has Logic Survival"
           test -f run/config/cosmiclogic/creator_server.json && cat run/config/cosmiclogic/creator_server.json
           grep -h "Logic Survival" run/logs/latest.log | head -3
+      - name: Config check (self-test in the game, no pack.mcmeta warning)
+        id: cfg
+        if: always() && steps.client.outcome == 'success'
+        run: |
+          grep -h "LogicLib config selftest" run/logs/latest.log
+          grep -q "LogicLib config selftest PASS" run/logs/latest.log
+          if grep "min_format" run/logs/latest.log | grep -i logiclib; then echo "::error::pack.mcmeta warning"; exit 1; fi
       - name: Write the result
         if: always()
         run: |
           mkdir -p result
           R="result/${{ matrix.id }}.txt"
-          B="${{ steps.build.outcome }}"; S="${{ steps.server.outcome }}"; C="${{ steps.client.outcome }}"; K="${{ steps.cs.outcome }}"
-          if [ "$B" = success ] && [ "$S" = success ] && [ "$C" = success ] && [ "$K" = success ]; then echo "PASS build+server+client+creator-server (${{ steps.v.outputs.lv }})" > "$R";
-          else echo "FAIL build=$B server=$S client=$C creator-server=$K (${{ steps.v.outputs.lv }})" > "$R"; fi
+          B="${{ steps.build.outcome }}"; S="${{ steps.server.outcome }}"; C="${{ steps.client.outcome }}"; K="${{ steps.cs.outcome }}"; G="${{ steps.cfg.outcome }}"
+          if [ "$B" = success ] && [ "$S" = success ] && [ "$C" = success ] && [ "$K" = success ] && [ "$G" = success ]; then echo "PASS build+server+client+creator-server+config (${{ steps.v.outputs.lv }})" > "$R";
+          else echo "FAIL build=$B server=$S client=$C creator-server=$K config=$G (${{ steps.v.outputs.lv }})" > "$R"; fi
           if [ "$B" != success ] && [ -f ${{ matrix.dir }}/build.log ]; then python3 - ${{ matrix.dir }}/build.log >> "$R" <<'PY'
           import re, sys
           L = open(sys.argv[1], errors='replace').read().split('\n'); out = []; seen = set()

@@ -1,5 +1,15 @@
 # LogicLib changelog
 
+## 0.2.0
+**Improved**
+- One bad value in a config file no longer resets the whole file. Only that setting goes back to its default, and the log says which one it was and what was wrong. This helps every mod that keeps its settings with LogicLib.
+- Values written as text are understood: `"20"` for a number, `"on"` or `"off"` for true and false, and choices in any upper or lower case.
+- For mod makers: `LogicConfig.problems()` lists what was wrong, so a mod can tell the player, and `@LogicConfig.Range` sets the lowest and highest number a setting accepts.
+
+**Fixed**
+- When a mod update adds a setting inside a group of settings, it now gets its default and is written to the file.
+- No more "missing mandatory fields min_format" warning when Minecraft 1.21.11 starts.
+
 ## 0.1.0 for Minecraft 26.4 and 26.4.1 (Forge, NeoForge, Fabric)
 - Ported to 26.4 and 26.4.1. No other changes.
 

@@ -26,7 +26,10 @@ tail -n 80 server.log
 echo "==================================================="
 if [ "$ok" != "1" ]; then echo "::error::Server did not finish starting"; exit 1; fi
 if ! grep -Eq "$EXPECT" server.log; then echo "::error::Expected log line not found: $EXPECT"; exit 1; fi
-if grep -i "logiclib" server.log | grep -Eiq "exception|error|could not load|failed"; then
-  echo "::error::LogicLib problem in the log:"; grep -i "logiclib" server.log | grep -Ei "exception|error|could not load|failed"; exit 1
+# The config self-test breaks its own sample file on purpose, so that file's warnings don't count.
+if [ -f config/logiclib-selftest ] && ! grep -q "LogicLib config selftest PASS" server.log; then echo "::error::The config self-test didn't pass:"; grep "config selftest" server.log; exit 1; fi
+if grep -q "min_format" server.log; then echo "::error::pack.mcmeta warning:"; grep "min_format" server.log; exit 1; fi
+if grep -i "logiclib" server.log | grep -v "selftest-sample.json" | grep -Eiq "exception|error|could not load|failed"; then
+  echo "::error::LogicLib problem in the log:"; grep -i "logiclib" server.log | grep -v "selftest-sample.json" | grep -Ei "exception|error|could not load|failed"; exit 1
 fi
 echo "PASS: server started, LogicLib loaded with no errors."

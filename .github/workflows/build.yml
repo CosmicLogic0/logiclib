@@ -84,7 +84,7 @@ jobs:
           path: jars
       - name: Put LogicLib in run/mods
         run: |
-          mkdir -p run/mods
+          mkdir -p run/mods run/config && touch run/config/logiclib-selftest
           find jars -name "logiclib-${{ matrix.loader }}-${MC}-*.jar" ! -name "*-sources.jar" ! -name "*-javadoc.jar" -exec cp {} run/mods/ \;
           ls run/mods
       - uses: actions/setup-java@v4
@@ -100,6 +100,8 @@ jobs:
           modloader: ${{ matrix.loader }}
           mc-runtime-test: ${{ matrix.loader }}
           java: 21
+      - name: Config self-test passed in the game
+        run: grep "LogicLib config selftest PASS" run/logs/latest.log
 
   # After every test passes: print each jar's checksum and base64 so Claude
   # (whose workspace can't download artifacts) can take the exact tested jar.
