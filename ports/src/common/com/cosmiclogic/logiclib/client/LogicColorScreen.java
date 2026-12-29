@@ -32,7 +32,7 @@ import java.util.function.Consumer;
 public class LogicColorScreen extends Screen {
 
     /** Draws an example of what the color is for. Called every frame with the space it may use. */
-    interface Example {
+    public interface Example {
         void draw(LogicDraw d, int x0, int y0, int x1, int y1);
     }
 
@@ -52,8 +52,13 @@ public class LogicColorScreen extends Screen {
 
     /** Opens the picker; {@code parent} is the screen it goes back to (null = the game). */
     public static void open(Screen parent, String title, String color, Consumer<String> change) {
+        open(parent, title, color, change, null);
+    }
+
+    /** The same with a live example on the right (null = none). */
+    public static void open(Screen parent, String title, String color, Consumer<String> change, Example example) {
         Minecraft mc = Minecraft.getInstance();
-        LogicConfigScreen.open(mc, new LogicColorScreen(title, color, change, () -> LogicConfigScreen.open(mc, parent), null));
+        LogicConfigScreen.open(mc, new LogicColorScreen(title, color, change, () -> LogicConfigScreen.open(mc, parent), example));
     }
 
     LogicColorScreen(String title, String start, Consumer<String> change, Runnable back, Example example) {
@@ -71,7 +76,8 @@ public class LogicColorScreen extends Screen {
         return color.hex();
     }
 
-    int frames() {
+    /** How often it has been drawn (for tests). */
+    public int frames() {
         return frames;
     }
 
@@ -104,7 +110,7 @@ public class LogicColorScreen extends Screen {
     }
 
     /** Sets the color, like a click on a ready-made one. */
-    void pick(String hex) {
+    public void pick(String hex) {
         if (color.set(hex)) {
             changed(true);
         }
