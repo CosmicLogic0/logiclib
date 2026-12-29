@@ -1,6 +1,7 @@
 package com.cosmiclogic.logiclib.client;
 
 import com.cosmiclogic.logiclib.LogicLib;
+import com.cosmiclogic.logiclib.config.LogicColor;
 import com.cosmiclogic.logiclib.config.LogicConfig;
 import com.cosmiclogic.logiclib.config.SettingsForm;
 import com.cosmiclogic.logiclib.platform.Services;
@@ -117,6 +118,10 @@ public final class ScreenSelfTest {
             return;
         }
         Screen now = LogicConfigScreen.current(mc);
+        if (step >= 11 && step <= 13) {
+            colorSteps(mc, now);
+            return;
+        }
         check(now instanceof LogicConfigScreen, "a settings screen stays open, not " + now);
         LogicConfigScreen s = (LogicConfigScreen) now;
         if (s.frames() == 0) {   // every step waits until the screen has really been drawn
@@ -184,21 +189,75 @@ public final class ScreenSelfTest {
             case 10:
                 check(s.use("range", "33"), "the range can be typed");
                 s.onClose();
+                check(LogicConfigScreen.current(mc) == base && config.get().range == 16, "Cancel changes nothing");
+                check(base.use("color", null), "a color has a button for the color picker");
+                previews = 0;
                 break;
             default:
-                check(s == base && config.get().range == 16, "Cancel changes nothing");
+                // the picker is closed with Cancel, so the base screen shows its first color again
+                check(f.get("color").equals("#00FF88"), "Cancel in the color picker brings the color back: " + f.get("color"));
                 done = true;
         }
         step++;
     }
 
-    /** The rules of {@link SettingsForm} that don't need a screen. */
+    /** The color picker (0.4.0), opened from the base screen: Done keeps the color, Cancel brings the old one back. */
+    private static void colorSteps(Minecraft mc, Screen now) {
+        if (step == 12) {
+            check(now instanceof LogicConfigScreen && now != base, "Done goes back to the settings, not " + now);
+            LogicConfigScreen s = (LogicConfigScreen) now;
+            check(s.form().get("color").equals("#3C44AA"), "Done keeps the color: " + s.form().get("color"));
+            s.form().set("color", "#00FF88");
+            check(s.use("color", null), "the color picker opens again");
+            step++;
+            return;
+        }
+        check(now instanceof LogicColorScreen, "the color picker stays open, not " + now);
+        LogicColorScreen c = (LogicColorScreen) now;
+        if (c.frames() == 0) {
+            check(++waited < 600, "the color picker was never drawn");
+            return;
+        }
+        waited = 0;
+        SettingsForm f = base.form();
+        check(c.color().equals("#00FF88"), "the color picker starts with the color: " + c.color());
+        c.slide(LogicColor.HUE, 0);
+        check(c.color().equals("#FF0000") && f.get("color").equals("#FF0000"), "the hue slider: " + c.color());
+        c.slide(LogicColor.SATURATION, 0);
+        c.slide(LogicColor.BRIGHTNESS, 0.5);
+        check(f.get("color").equals("#808080"), "the saturation and brightness sliders: " + f.get("color"));
+        c.type("#12");
+        check(c.color().equals("#808080"), "half a color code changes nothing");
+        c.type("336699");
+        check(f.get("color").equals("#336699"), "the color code can be typed: " + f.get("color"));
+        c.pick(LogicColor.DYES.get(12));
+        check(f.get("color").equals("#3C44AA"), "a ready-made color: " + f.get("color"));
+        check(previews > 0, "the preview is drawn next to the color picker");
+        if (step == 11) {
+            c.pressDone();
+        } else {
+            c.onClose();
+        }
+        step++;
+    }
+
+    /** The rules of {@link SettingsForm} and {@link LogicColor} that don't need a screen. */
     private static void formChecks() {
         SettingsForm.Row n = SettingsForm.number("n", 1.5, 0, 10, false), w = SettingsForm.number("w", 5, 1, 10, true);
         check("2.5".equals(n.check(" 2,50 ")) && n.check("11") == null && n.check("-1") == null && n.check("x") == null && n.check("") == null, "numbers");
         check("7".equals(w.check("7.0")) && w.check("7.5") == null && w.check("0") == null && w.wanted().equals("a whole number from 1 to 10"), "whole numbers");
         SettingsForm.Row c = SettingsForm.color("c", "#112233");
         check("#ABCDEF".equals(c.check("abcdef")) && c.check("#12345") == null && c.check("red") == null, "colors");
+        int wrong = 0;
+        for (int rgb = 0; rgb <= 0xFFFFFF; rgb += 4099) {
+            LogicColor one = new LogicColor(LogicColor.hex(rgb));
+            wrong += one.rgb() == rgb && LogicColor.join(one.get(0), one.get(1), one.get(2)) == rgb ? 0 : 1;
+        }
+        check(wrong == 0, "every color comes back the same, not for " + wrong);
+        LogicColor gray = new LogicColor("#3366CC");
+        gray.set(LogicColor.SATURATION, 0);
+        check(gray.set("#777777") && gray.shown(LogicColor.HUE) == 220 && !gray.set("red") && gray.hex().equals("#777777"), "gray keeps its hue");
+        check(LogicColor.DYES.size() == 16, "16 dyes");
         SettingsForm.Row o = SettingsForm.choice("o", "a", "a", "b").orEmpty("options.off"), b = SettingsForm.onOff("b", true);
         check("a".equals(o.next("")) && "b".equals(o.next("A")) && "".equals(o.next("b")) && "false".equals(b.next("true")) && "true".equals(b.next("false")), "buttons go around");
         check(SettingsForm.words("maxRange").equals("Max range") && SettingsForm.words("hud.THICK_LINES").equals("Thick lines"), "readable names");

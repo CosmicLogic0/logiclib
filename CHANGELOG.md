@@ -1,5 +1,10 @@
 # LogicLib changelog
 
+## 0.4.0
+**New**
+- A color picker. Every color in a mod's settings screen now has a "..." button that opens sliders for hue, saturation and brightness, a box for the color code and Minecraft's 16 dye colors. The mod's preview changes while you try colors, Done keeps the color and Cancel brings the old one back.
+- For mod makers: `LogicColorScreen.open(parent, title, color, change)` opens the picker from your own screen, and `LogicColor` turns #RRGGBB colors into hue, saturation and brightness and back.
+
 ## 0.3.0
 **New**
 - A shared settings screen for every mod that uses LogicLib: pages, on/off and choice buttons, number and color boxes with their limits, Save, Cancel and Reset to defaults. A bad value is named and nothing is saved until it is fixed.

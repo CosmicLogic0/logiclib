@@ -6,7 +6,7 @@ import org.slf4j.LoggerFactory;
 /**
  * LogicLib: shared code for CosmicLogic's mods. Adds no gameplay on its own.
  *
- * <p>Modules (v0.3.0):
+ * <p>Modules (v0.4.0):
  * <ul>
  *   <li>{@link com.cosmiclogic.logiclib.platform.Services} - which loader is running, mod checks, config folder</li>
  *   <li>{@link com.cosmiclogic.logiclib.config.LogicConfig} - simple JSON config files</li>

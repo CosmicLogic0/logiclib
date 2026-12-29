@@ -139,8 +139,13 @@ public class LogicConfigScreen extends GuiScreen {
                 clicks.add(new Object[]{row, click});
                 b[0] = add(x, y, FIELD_W, 18, valueText(row), click);
             } else {
-                GuiTextField box = new GuiTextField(1000 + id++, fontRenderer, x + 1, y, FIELD_W - 2, 18);
-                box.setMaxStringLength(row.kind == Kind.TEXT ? 256 : row.kind == Kind.COLOR ? 7 : 24);
+                boolean color = row.kind == Kind.COLOR;
+                if (color) {
+                    add(x + FIELD_W - 20, y, 20, 18, "...", () -> pick(row));
+                    clicks.add(new Object[]{row, (Runnable) () -> pick(row)});
+                }
+                GuiTextField box = new GuiTextField(1000 + id++, fontRenderer, x + 1, y, FIELD_W - (color ? 24 : 2), 18);
+                box.setMaxStringLength(row.kind == Kind.TEXT ? 256 : color ? 7 : 24);
                 box.setText(form.get(row.key));
                 boxes.add(new Object[]{row, box});
             }
@@ -157,7 +162,7 @@ public class LogicConfigScreen extends GuiScreen {
     }
 
     /** A button that knows what it does. */
-    private static final class Click extends GuiButton {
+    static final class Click extends GuiButton {
         final Runnable action;
 
         Click(int id, int x, int y, int w, int h, String label, Runnable action) {
@@ -271,6 +276,14 @@ public class LogicConfigScreen extends GuiScreen {
         }
     }
 
+    /** Opens the color picker for a color; every color tried there shows in the preview. */
+    private void pick(Row row) {
+        String before = form.get(row.key), start = form.shown(row.key);
+        LogicColorScreen.Example example = preview == null ? null : (d, x0, y0, x1, y1) -> preview.draw(d, this, x0, y0, x1, y1);
+        open(Minecraft.getMinecraft(), new LogicColorScreen(label(row), start,
+                color -> form.set(row.key, color.equals(start) ? before : color), () -> go(page), example));
+    }
+
     public void pressReset() {
         form.reset();
         show(page, text("logiclib.config.was_reset", "Everything is back to its default. Press Save to keep it."), false);
@@ -351,7 +364,7 @@ public class LogicConfigScreen extends GuiScreen {
                 }
             }
             if (row.emptyKey() != null && form.get(row.key).isEmpty() && row.kind != Kind.ON_OFF && row.kind != Kind.CHOICE) {
-                d.text(d.fit(text(row.emptyKey(), "Default"), FIELD_W - 10), x + LABEL_W + 5, y + 5, 0x707070, false);
+                d.text(d.fit(text(row.emptyKey(), "Default"), FIELD_W - (color ? 32 : 10)), x + LABEL_W + 5, y + 5, 0x707070, false);
             }
             if (mouseX >= x && mouseX < x + LABEL_W + FIELD_W && mouseY >= y && mouseY < y + ROW_H - 2) {
                 over = row;

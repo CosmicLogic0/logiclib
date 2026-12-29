@@ -166,8 +166,14 @@ public class LogicConfigScreen extends Screen {
             b[0] = button(x, y, FIELD_W, 18, valueText(row), click);
             return b[0];
         }
-        EditBox box = new EditBox(font, x + 1, y, FIELD_W - 2, 18, Component.nullToEmpty(label(row)));
-        box.setMaxLength(row.kind == Kind.TEXT ? 256 : row.kind == Kind.COLOR ? 7 : 24);
+        boolean color = row.kind == Kind.COLOR;
+        if (color) {
+            Runnable click = () -> pick(row);
+            clicks.add(new Object[]{row, click});
+            add(button(x + FIELD_W - 20, y, 20, 18, "...", click));
+        }
+        EditBox box = new EditBox(font, x + 1, y, FIELD_W - (color ? 24 : 2), 18, Component.nullToEmpty(label(row)));
+        box.setMaxLength(row.kind == Kind.TEXT ? 256 : color ? 7 : 24);
         box.setValue(form.get(row.key));
         box.setResponder(v -> {
             form.set(row.key, v);
@@ -240,6 +246,14 @@ public class LogicConfigScreen extends Screen {
         if (current(Minecraft.getInstance()) == this) {   // unless the button opened another screen
             go(page);
         }
+    }
+
+    /** Opens the color picker for a color; every color tried there shows in the preview. */
+    private void pick(Row row) {
+        String before = form.get(row.key), start = form.shown(row.key);
+        LogicColorScreen.Example example = preview == null ? null : (d, x0, y0, x1, y1) -> preview.draw(d, this, x0, y0, x1, y1);
+        open(Minecraft.getInstance(), new LogicColorScreen(label(row), start,
+                color -> form.set(row.key, color.equals(start) ? before : color), () -> go(page), example));
     }
 
     public void pressReset() {
@@ -333,7 +347,7 @@ public class LogicConfigScreen extends Screen {
                 }
             }
             if (row.emptyKey() != null && form.get(row.key).isEmpty() && row.kind != Kind.ON_OFF && row.kind != Kind.CHOICE) {
-                d.text(d.fit(text(row.emptyKey(), "Default"), FIELD_W - 10), x + LABEL_W + 5, y + 5, 0x707070, false);
+                d.text(d.fit(text(row.emptyKey(), "Default"), FIELD_W - (color ? 32 : 10)), x + LABEL_W + 5, y + 5, 0x707070, false);
             }
             if (mouseX >= x && mouseX < x + LABEL_W + FIELD_W && mouseY >= y && mouseY < y + ROW_H - 2) {
                 over = row;
@@ -370,7 +384,7 @@ public class LogicConfigScreen extends Screen {
 
     }
 
-    private static Button button(int x, int y, int w, int h, String label, Runnable action) {
+    static Button button(int x, int y, int w, int h, String label, Runnable action) {
 
         return Button.builder(Component.nullToEmpty(label), b -> action.run()).bounds(x, y, w, h).build();
 

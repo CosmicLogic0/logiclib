@@ -20,7 +20,7 @@ public final class LogicLib {
 
     public static final String MOD_ID = "logiclib";
     public static final String MOD_NAME = "LogicLib";
-    public static final String VERSION = "0.3.0";
+    public static final String VERSION = "0.4.0";
     public static final Logger LOG = LogManager.getLogger(MOD_NAME);
 
     @Mod.EventHandler
