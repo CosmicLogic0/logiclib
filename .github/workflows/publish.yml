@@ -5,12 +5,43 @@ on:
   workflow_dispatch:
     inputs:
       dry_run: {description: "Only check, don't upload", default: 'true'}
-      ids: {description: 'Builds to upload, space separated (e.g. forge-26.4 fabric-26.4), or all', required: true}
+      ids: {description: 'Builds to upload, space separated (e.g. forge-26.4 fabric-26.4), all, or plugin', required: true}
       results: {description: 'Branch with the tested jars', default: 'port-results'}
+      plugin_run: {description: 'Only with ids = plugin: id of a green "Build and test" run in logiclib-paper to take the plugin jar from', default: ''}
 permissions:
   contents: read
 jobs:
+  # LogicLib Plugin (its own repository has no CURSEFORGE_TOKEN): version and changelog come from the commit that was tested.
+  plugin:
+    if: inputs.ids == 'plugin'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the tested plugin jar
+        env: {GH_TOKEN: '${{ github.token }}', RUN: '${{ inputs.plugin_run }}'}
+        run: |
+          REPO=CosmicLogic0/logiclib-paper
+          C=$(gh run view "$RUN" -R $REPO --json conclusion,workflowName -q '.workflowName + ": " + .conclusion'); echo "plugin run $RUN: $C"
+          test "$C" = "Build and test: success"
+          gh run download "$RUN" -R $REPO -n logiclib-paper-jar -D plugin-jars
+          SHA=$(gh run view "$RUN" -R $REPO --json headSha -q .headSha)
+          git init -q plugin && git -C plugin fetch -q --depth 1 https://github.com/$REPO "$SHA" && git -C plugin checkout -q FETCH_HEAD
+          python3 - <<'PY'
+          import json, os, re
+          v = re.search(r'^version=(.*)$', open('plugin/gradle.properties').read(), re.M).group(1).strip()
+          text = open('plugin/CHANGELOG.md', encoding='utf-8').read()
+          start = text.index('\n## ') + 1; end = text.find('\n## ', start)
+          assert text[start:].split('\n')[0] == f'## {v}', 'the newest changelog entry is not for ' + v
+          p = dict(host='dev.bukkit.org', project=1805825, path=f'plugin-jars/logiclib-paper-{v}.jar', displayName=f'LogicLib Plugin {v}',
+                   versions='1.12 1.16 1.18.2 1.19.2 1.20.1 1.21.1 1.21.11 26.1.2 26.2 26.3 26.4 26.4.1'.split(), changelog=text[start:end].strip() + '\n')
+          assert os.path.isfile(p['path']), p['path'] + ' is not in that run'
+          json.dump([p], open('plan.json', 'w'))
+          PY
+      - name: Upload
+        env: {CURSEFORGE_TOKEN: '${{ secrets.CURSEFORGE_TOKEN }}', DRY_RUN: '${{ inputs.dry_run }}'}
+        run: python3 ci/curseforge.py
   publish:
+    if: inputs.ids != 'plugin'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
