@@ -1,6 +1,16 @@
+# Temporary: every 26.x build (their Gradle setup changed)
 forge26 26.4.1
 forge26 26.4
+forge26 26.3
+forge26 26.2
+forge26 26.1.2
 neoforge26 26.4.1
 neoforge26 26.4
+neoforge26 26.3
+neoforge26 26.2
+neoforge26 26.1.2
 fabric26 26.4.1
 fabric26 26.4
+fabric26 26.3
+fabric26 26.2
+fabric26 26.1.2
