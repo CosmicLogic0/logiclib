@@ -30,7 +30,7 @@ jobs:
               assert mc.startswith('26.'), f'{i}: only 26.x builds are set up here (Java 25)'
               assert i in passed, f'{i} did not pass its tests'
               plan.append(dict(host='minecraft.curseforge.com', project=1805820, path=f'pr/jars/logiclib-{i}-0.1.0.jar',
-                               displayName=f'LogicLib 0.1.0 for {names[loader]} {mc}', versions=[mc],
+                               displayName=f'LogicLib 0.1.0 ({names[loader]} {mc})', versions=[mc],
                                tags=[names[loader], 'Java 25', 'Client', 'Server'], changelog=text[start:end].strip() + '\n'))
           json.dump(plan, open('plan.json', 'w'))
           PY
