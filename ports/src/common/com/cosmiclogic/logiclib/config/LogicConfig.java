@@ -89,6 +89,11 @@ public final class LogicConfig<T> {
         return value;
     }
 
+    /** A new object with the default values (0.3.0). */
+    T newDefaults() {
+        return defaults.get();
+    }
+
     public Path getFile() {
         return file;
     }
@@ -188,7 +193,7 @@ public final class LogicConfig<T> {
     }
 
     /** A class of settings inside the config (not a map, list or library type). */
-    private static boolean isGroup(Class<?> c) {
+    static boolean isGroup(Class<?> c) {
         return !Map.class.isAssignableFrom(c) && !c.isInterface() && !c.getName().startsWith("java.") && !c.getName().startsWith("com.google.");
     }
 

@@ -164,6 +164,8 @@ jobs:
         run: |
           grep -h "LogicLib config selftest" run/logs/latest.log
           grep -q "LogicLib config selftest PASS" run/logs/latest.log
+          grep -h "LogicLib screen selftest" run/logs/latest.log
+          grep -q "LogicLib screen selftest PASS" run/logs/latest.log
           if grep "min_format" run/logs/latest.log | grep -i logiclib; then echo "::error::pack.mcmeta warning"; exit 1; fi
       - name: Write the result
         if: always()
@@ -171,7 +173,7 @@ jobs:
           mkdir -p result
           R="result/${{ matrix.id }}.txt"
           B="${{ steps.build.outcome }}"; S="${{ steps.server.outcome }}"; C="${{ steps.client.outcome }}"; K="${{ steps.cs.outcome }}"; G="${{ steps.cfg.outcome }}"
-          if [ "$B" = success ] && [ "$S" = success ] && [ "$C" = success ] && [ "$K" = success ] && [ "$G" = success ]; then echo "PASS build+server+client+creator-server+config (${{ steps.v.outputs.lv }})" > "$R";
+          if [ "$B" = success ] && [ "$S" = success ] && [ "$C" = success ] && [ "$K" = success ] && [ "$G" = success ]; then echo "PASS build+server+client+creator-server+config+screen (${{ steps.v.outputs.lv }})" > "$R";
           else echo "FAIL build=$B server=$S client=$C creator-server=$K config=$G (${{ steps.v.outputs.lv }})" > "$R"; fi
           if [ "$B" != success ] && [ -f ${{ matrix.dir }}/build.log ]; then python3 - ${{ matrix.dir }}/build.log >> "$R" <<'PY'
           import re, sys

@@ -1,5 +1,11 @@
 # LogicLib changelog
 
+## 0.3.0
+**New**
+- A shared settings screen for every mod that uses LogicLib: pages, on/off and choice buttons, number and color boxes with their limits, Save, Cancel and Reset to defaults. A bad value is named and nothing is saved until it is fixed.
+- One line of code gives a mod its Config button in the Mods list on Forge, NeoForge and Forge 1.12.2, and in Mod Menu on Fabric.
+- For mod makers: `LogicConfigScreen.register(MOD_ID, CONFIG)` makes the screen from the config itself. `SettingsForm` builds your own pages, `.preview(...)` draws a live example next to the settings, and `LogicDraw` is one drawing API for every Minecraft version.
+
 ## 0.2.0
 **Improved**
 - One bad value in a config file no longer resets the whole file. Only that setting goes back to its default, and the log says which one it was and what was wrong. This helps every mod that keeps its settings with LogicLib.

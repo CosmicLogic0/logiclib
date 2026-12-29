@@ -12,7 +12,7 @@ import org.apache.logging.log4j.Logger;
  * LogicLib: shared code for CosmicLogic's mods. Adds no gameplay on its own.
  *
  * <p>This is the multi-version build (ports/). Modules here: {@code Services.PLATFORM},
- * {@code LogicConfig} and {@code CreatorServer}. {@code LogicRegistry} is only in the 1.21.1 build so far
+ * {@code LogicConfig}, {@code LogicConfigScreen} and {@code CreatorServer}. {@code LogicRegistry} is only in the 1.21.1 build so far
  * (ask for it in Library Requests if you need it on another version).
  */
 public final class LogicLib {

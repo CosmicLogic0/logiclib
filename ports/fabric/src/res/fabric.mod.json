@@ -15,7 +15,8 @@
   "environment": "*",
   "entrypoints": {
     "main": ["com.cosmiclogic.logiclib.LogicLibFabric"],
-    "client": ["com.cosmiclogic.logiclib.LogicLibFabricClient"]
+    "client": ["com.cosmiclogic.logiclib.LogicLibFabricClient"],
+    "modmenu": ["com.cosmiclogic.logiclib.client.LogicLibModMenu"]
   },
   "depends": {
     "fabricloader": ">=0.14.0",

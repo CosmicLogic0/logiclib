@@ -31,8 +31,9 @@ tasks.register('llSources') {
     doLast { vrGenerate(['../src/fabric', '../src/common'], gen, ctx) }
 }
 def assets = layout.buildDirectory.dir('assets-res')
-tasks.register('llAssets', Sync) { from('../../common/src/main/resources') { include 'logiclib.png' }; into assets }
-sourceSets.main.java.srcDirs = [gen]
+tasks.register('llAssets', Sync) { from('../../common/src/main/resources') { include 'logiclib.png'; include 'assets/**' }; into assets }
+sourceSets.main.java.srcDirs = [gen, '../src/fabric-stubs']   // Mod Menu's two API interfaces: only to compile, not in the jar
+jar { exclude 'com/terraformersmc/**' }
 sourceSets.main.resources.srcDirs = ['src/res', '../res-fabric', assets]
 compileJava.dependsOn 'llSources'
 processResources.dependsOn 'llAssets'

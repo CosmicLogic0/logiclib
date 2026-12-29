@@ -15,5 +15,9 @@ public class LogicLibNeoForge {
 
     private void onClientSetup(FMLClientSetupEvent event) {
         event.enqueueWork(CreatorServerClient::process);
+        event.enqueueWork(() -> {
+            com.cosmiclogic.logiclib.client.ConfigScreens.start(new com.cosmiclogic.logiclib.client.NeoForgeConfigScreens());
+            com.cosmiclogic.logiclib.client.ScreenSelfTest.startIfAsked();
+        });
     }
 }

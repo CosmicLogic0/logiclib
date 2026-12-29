@@ -1,0 +1,5 @@
+logiclib.config.reset=Reset to defaults
+logiclib.config.save=Save
+logiclib.config.cancel=Cancel
+logiclib.config.was_reset=Everything is back to its default. Press Save to keep it.
+logiclib.config.bad_value=%s: "%s" isn't %s

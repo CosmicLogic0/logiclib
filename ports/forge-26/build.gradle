@@ -38,7 +38,7 @@ def res = layout.buildDirectory.dir('gen-res')
 def mcRange = project.findProperty('mc_range') ?: "[${mcv}]"
 def forgeMajor = (project.forge_version.split('\\.')[0]) as int
 tasks.register('llResources', Sync) {
-    from('../../common/src/main/resources') { include 'logiclib.png' }
+    from('../../common/src/main/resources') { include 'logiclib.png'; include 'assets/**' }
     from('src/res')
     from('../res-forge')
     into res

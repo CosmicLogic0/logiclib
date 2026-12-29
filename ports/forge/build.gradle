@@ -37,7 +37,7 @@ tasks.register('llSources') {
     doLast { vrGenerate(["../src/${loaderName}", '../src/common'], gen, ctx) }
 }
 def assets = layout.buildDirectory.dir('assets-res')
-tasks.register('llAssets', Sync) { from('../../common/src/main/resources') { include 'logiclib.png' }; into assets }
+tasks.register('llAssets', Sync) { from('../../common/src/main/resources') { include 'logiclib.png'; include 'assets/**' }; into assets }
 sourceSets.main.java.srcDirs = [gen]
 sourceSets.main.resources.srcDirs = ['src/res', "../res-${loaderName}", assets]
 compileJava.dependsOn 'llSources'

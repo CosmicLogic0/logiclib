@@ -17,5 +17,9 @@ public class LogicLibForge {
 
     private void onClientSetup(FMLClientSetupEvent event) {
         event.enqueueWork(CreatorServerClient::process);
+        event.enqueueWork(() -> {
+            com.cosmiclogic.logiclib.client.ConfigScreens.start(new com.cosmiclogic.logiclib.client.ForgeConfigScreens());
+            com.cosmiclogic.logiclib.client.ScreenSelfTest.startIfAsked();
+        });
     }
 }

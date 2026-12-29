@@ -27,7 +27,7 @@ tasks.register('llSources') {
 def res = layout.buildDirectory.dir('gen-res')
 def mcRange = project.findProperty('mc_range') ?: "[${mcv}]"
 tasks.register('llResources', Sync) {
-    from('../../common/src/main/resources') { include 'logiclib.png' }
+    from('../../common/src/main/resources') { include 'logiclib.png'; include 'assets/**' }
     from('src/res')
     from('../res-neoforge')
     into res

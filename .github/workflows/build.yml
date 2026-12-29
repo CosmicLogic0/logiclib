@@ -101,7 +101,10 @@ jobs:
           mc-runtime-test: ${{ matrix.loader }}
           java: 21
       - name: Config self-test passed in the game
-        run: grep "LogicLib config selftest PASS" run/logs/latest.log
+        run: |
+          grep "LogicLib config selftest" run/logs/latest.log
+          grep "LogicLib screen selftest" run/logs/latest.log
+          grep -q "LogicLib config selftest PASS" run/logs/latest.log && grep -q "LogicLib screen selftest PASS" run/logs/latest.log
 
   # After every test passes: print each jar's checksum and base64 so Claude
   # (whose workspace can't download artifacts) can take the exact tested jar.

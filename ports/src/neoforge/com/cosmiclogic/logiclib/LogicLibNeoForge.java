@@ -23,6 +23,8 @@ public class LogicLibNeoForge {
     static final class ClientStart {
         static void run() {
             CreatorServerClient.start();
+            com.cosmiclogic.logiclib.client.ConfigScreens.start(new com.cosmiclogic.logiclib.client.NeoForgeConfigScreens());
+            com.cosmiclogic.logiclib.client.ScreenSelfTest.startIfAsked();
         }
     }
 }

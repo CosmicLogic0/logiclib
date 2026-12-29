@@ -1,0 +1,223 @@
+package com.cosmiclogic.logiclib.client;
+
+import com.cosmiclogic.logiclib.LogicLib;
+import com.cosmiclogic.logiclib.config.LogicConfig;
+import com.cosmiclogic.logiclib.config.SettingsForm;
+import com.cosmiclogic.logiclib.platform.Services;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * The automatic test of {@link LogicConfigScreen} inside the real game (0.3.0). Only runs if
+ * {@code config/logiclib-selftest} exists, which only the build server creates. Once a world is open it opens a settings
+ * screen the way the Mods list does, clicks and types in it, saves and resets, and logs PASS or FAIL.
+ */
+public final class ScreenSelfTest {
+
+    public enum Style { DOTS, THICK_LINES }
+
+    public static class Hud {
+        public boolean on = false;
+        public double scale = 1.5;
+    }
+
+    public static class Sample {
+        public boolean sounds = true;
+        @LogicConfig.Range(min = 1, max = 64)
+        public int range = 16;
+        public int limited = 5;
+        public String name = "chest";
+        public String color = "#FFAA00";
+        public Style style = Style.DOTS;
+        public float volume = 0.5f;
+        public long seconds = 30;
+        public Hud hud = new Hud();
+        public List<String> favorites = new ArrayList<>(Arrays.asList("a", "b"));
+        int hidden = 3;
+    }
+
+    private static LogicConfig<Sample> config;
+    private static LogicConfigScreen base;
+    private static int step, waited, checks, previews;
+    private static volatile boolean done;
+
+    private ScreenSelfTest() {
+    }
+
+    /** Called once on the client; does nothing in a normal game. */
+    public static void startIfAsked() {
+        if (!Files.exists(Services.PLATFORM.getConfigDir().resolve("logiclib-selftest"))) {
+            return;
+        }
+        config = LogicConfig.create("logiclib-selftest-screen", Sample.class, Sample::new);
+        LogicConfigScreen.register(LogicLib.MOD_ID, config, Collections.singletonMap("limited", new int[]{1, 10}));
+        Thread t = new Thread(() -> {
+            try {
+                while (!done) {
+                    Thread.sleep(50L);
+                    Minecraft mc = Minecraft.getInstance();
+                    if (mc != null && mc.player != null) {
+                        CountDownLatch ran = new CountDownLatch(1);
+                        mc.execute(() -> {
+                            tick(mc);
+                            ran.countDown();
+                        });
+                        ran.await(30, TimeUnit.SECONDS);
+                    }
+                }
+            } catch (Throwable e) {
+                LogicLib.LOG.error("LogicLib screen selftest FAIL: {}", e.toString());
+            }
+        }, "LogicLib screen selftest");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private static void tick(Minecraft mc) {
+        if (done || mc.player == null || step == 0 && mc.player.tickCount < 20) {
+            return;
+        }
+        try {
+            run(mc);
+            if (done) {
+                LogicLib.LOG.info("LogicLib screen selftest PASS ({} checks)", checks);
+                Files.deleteIfExists(config.getFile());
+                LogicConfigScreen.open(mc, null);
+            }
+        } catch (Throwable t) {
+            done = true;
+            LogicLib.LOG.error("LogicLib screen selftest FAIL: step {}: {}", step, t.toString());
+            LogicConfigScreen.open(mc, null);
+        }
+    }
+
+    private static void run(Minecraft mc) throws Exception {
+        if (step == 0) {
+            formChecks();
+            // The screen to come back to has a preview, and stays open so the test of the whole game waits for this one.
+            base = LogicConfigScreen.create(null, new SettingsForm("logiclib").page("example", SettingsForm.color("color", "#00FF88")))
+                    .preview((d, s, x0, y0, x1, y1) -> {
+                        d.frame(x0, y0, x1, y1, 0xFF000000 | SettingsForm.rgb(s.form().shown("color")));
+                        d.push(x0 + 4, y0 + 4, 1.5f);
+                        d.text(d.fit("LogicLib settings screen", 40), 0, 0, 0xFFFFFF, true);
+                        d.pop();
+                        previews++;
+                    });
+            LogicConfigScreen.open(mc, base);
+            step = 1;
+            return;
+        }
+        Screen now = LogicConfigScreen.current(mc);
+        check(now instanceof LogicConfigScreen, "a settings screen stays open, not " + now);
+        LogicConfigScreen s = (LogicConfigScreen) now;
+        if (s.frames() == 0) {   // every step waits until the screen has really been drawn
+            check(++waited < 600, "the screen was never drawn");
+            return;
+        }
+        waited = 0;
+        SettingsForm f = s.form();
+        switch (step) {
+            case 1: {
+                check(previews > 0, "the preview was drawn");
+                Screen fromList = ConfigScreens.open(LogicLib.MOD_ID, base);
+                check(fromList instanceof LogicConfigScreen, "the Mods list's Config button opens the screen, not " + fromList);
+                LogicConfigScreen.open(mc, fromList);
+                break;
+            }
+            case 2:
+                check(f.pages().size() == 3 && s.page() == 0 && f.pages().get(0).rows.size() == SettingsForm.ROWS, "three pages: " + f.pages().size());
+                check(s.use("range", "999") && s.use("name", "my chest") && s.use("color", "00ff88"), "the first page has its boxes");
+                check(s.use("sounds", null) && s.use("style", null), "the first page has its buttons");
+                s.go(1);
+                break;
+            case 3:
+                check(s.page() == 1 && s.use("seconds", "45"), "the second page has the rest");
+                s.go(s.page() + 1);
+                break;
+            case 4:
+                check(s.page() == 2 && s.use("hud.on", null) && s.use("hud.scale", "2,25"), "a group gets its own page");
+                s.pressSave();
+                break;
+            case 5:
+                check(s.page() == 0 && s.message() != null && s.message().contains("999") && s.message().contains("64"),
+                        "Save names the bad value and shows its page: " + s.message());
+                check(config.get().range == 16 && config.get().name.equals("chest") && config.get().sounds, "nothing was saved");
+                check(s.use("range", "20"), "the range can be corrected");
+                s.pressSave();
+                break;
+            case 6: {
+                check(s == base, "Save goes back to the screen before");
+                for (int i = 0; i < 2; i++) {
+                    Sample v = config.get();
+                    check(!v.sounds && v.range == 20 && v.name.equals("my chest") && v.color.equals("#00FF88") && v.style == Style.THICK_LINES
+                            && v.seconds == 45 && v.hud.on && v.hud.scale == 2.25, "the new values are used");
+                    check(v.limited == 5 && v.volume == 0.5f && v.favorites.size() == 2 && v.hidden == 3, "everything else is as it was");
+                    config.load();   // and once more from the file
+                }
+                check(config.problems().isEmpty(), "the saved file is fine: " + config.problems());
+                LogicConfigScreen.open(mc, ConfigScreens.open(LogicLib.MOD_ID, base));
+                break;
+            }
+            case 7:
+                check(f.get("range").equals("20") && f.get("style").equals("THICK_LINES"), "the screen shows the saved values");
+                s.pressReset();
+                break;
+            case 8:
+                check(f.get("range").equals("16") && f.get("sounds").equals("true") && s.message() != null, "Reset shows the defaults");
+                check(config.get().range == 20, "Reset writes nothing before Save");
+                s.pressSave();
+                break;
+            case 9:
+                check(s == base && config.get().range == 16 && config.get().sounds && !config.get().hud.on
+                        && new String(Files.readAllBytes(config.getFile()), StandardCharsets.UTF_8).contains("\"range\": 16"), "the defaults are saved");
+                LogicConfigScreen.open(mc, ConfigScreens.open(LogicLib.MOD_ID, base));
+                break;
+            case 10:
+                check(s.use("range", "33"), "the range can be typed");
+                s.onClose();
+                break;
+            default:
+                check(s == base && config.get().range == 16, "Cancel changes nothing");
+                done = true;
+        }
+        step++;
+    }
+
+    /** The rules of {@link SettingsForm} that don't need a screen. */
+    private static void formChecks() {
+        SettingsForm.Row n = SettingsForm.number("n", 1.5, 0, 10, false), w = SettingsForm.number("w", 5, 1, 10, true);
+        check("2.5".equals(n.check(" 2,50 ")) && n.check("11") == null && n.check("-1") == null && n.check("x") == null && n.check("") == null, "numbers");
+        check("7".equals(w.check("7.0")) && w.check("7.5") == null && w.check("0") == null && w.wanted().equals("a whole number from 1 to 10"), "whole numbers");
+        SettingsForm.Row c = SettingsForm.color("c", "#112233");
+        check("#ABCDEF".equals(c.check("abcdef")) && c.check("#12345") == null && c.check("red") == null, "colors");
+        SettingsForm.Row o = SettingsForm.choice("o", "a", "a", "b").orEmpty("options.off"), b = SettingsForm.onOff("b", true);
+        check("a".equals(o.next("")) && "b".equals(o.next("A")) && "".equals(o.next("b")) && "false".equals(b.next("true")) && "true".equals(b.next("false")), "buttons go around");
+        check(SettingsForm.words("maxRange").equals("Max range") && SettingsForm.words("hud.THICK_LINES").equals("Thick lines"), "readable names");
+        int[] saved = new int[1], pressed = new int[1];
+        SettingsForm f = new SettingsForm("x").page("p", n, w, c, o, SettingsForm.button("go", form -> "options.on", form -> pressed[0]++))
+                .onSave(v -> v.get("w").equals("9") ? "nine isn't allowed" : null).afterSave(() -> saved[0]++);
+        check(f.get("o").isEmpty() && f.shown("o").equals("a") && f.set("c", "zz").shown("c").equals("#112233"), "a preview always has a valid value");
+        check(f.firstProblem() == c && f.save().contains("zz") && saved[0] == 0, "a bad value isn't saved");
+        check(f.set("c", "#445566").set("w", "9").save().startsWith("nine") && saved[0] == 0, "the mod can refuse to save");
+        check(f.set("w", "8").save() == null && saved[0] == 1, "saved");
+        f.row("go").press(f);
+        f.reset();
+        check(pressed[0] == 1 && f.get("w").equals("5") && f.get("c").equals("#112233") && f.get("o").isEmpty(), "reset");
+    }
+
+    private static void check(boolean ok, String what) {
+        checks++;
+        if (!ok) {
+            throw new IllegalStateException(what);
+        }
+    }
+}

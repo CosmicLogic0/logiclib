@@ -20,7 +20,7 @@ public final class LogicLib {
 
     public static final String MOD_ID = "logiclib";
     public static final String MOD_NAME = "LogicLib";
-    public static final String VERSION = "0.2.0";
+    public static final String VERSION = "0.3.0";
     public static final Logger LOG = LogManager.getLogger(MOD_NAME);
 
     @Mod.EventHandler
@@ -32,6 +32,14 @@ public final class LogicLib {
         }
     }
 
+    /** The game has loaded: Forge has made its list of Config buttons, so the registered ones can be added. */
+    @Mod.EventHandler
+    public void loaded(net.minecraftforge.fml.common.event.FMLLoadCompleteEvent event) {
+        if (event.getSide().isClient()) {
+            ClientStart.loaded();
+        }
+    }
+
     /** Logs that LogicLib is running (same line on every version). */
     public static void init() {
         LOG.info("{} loaded on {}", MOD_NAME, Services.PLATFORM.getPlatformName());
@@ -40,8 +48,17 @@ public final class LogicLib {
 
     /** In its own class so dedicated servers never load client code. */
     static final class ClientStart {
+        static void loaded() {
+            // From another thread, so it waits for the first frame: on the game's own thread it would run right now, and
+            // Forge makes its list only after this event.
+            new Thread(() -> net.minecraft.client.Minecraft.getMinecraft().addScheduledTask(() ->
+                    com.cosmiclogic.logiclib.client.ConfigScreens.start(new com.cosmiclogic.logiclib.client.ForgeConfigScreens())),
+                    "LogicLib config buttons").start();
+        }
+
         static void run() {
             com.cosmiclogic.logiclib.client.CreatorServerClient.start();
+            com.cosmiclogic.logiclib.client.ScreenSelfTest.startIfAsked();
         }
     }
 }
