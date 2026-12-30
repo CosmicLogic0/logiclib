@@ -1,5 +1,14 @@
 # LogicLib changelog
 
+## 0.9.0
+**New**
+- Drag a mod's HUD into place. In the settings screens of mods that use LogicLib's screen, a HUD's corner setting has a "..." button now. It hides the settings and lets you drag the HUD with the mouse, right over your game, instead of guessing numbers.
+- It snaps to the edges and to the middle of the screen, with a line that shows what it snapped to. Drag with the right button to place it freely.
+- The arrow keys move it one pixel at a time (10 with Shift), and the mouse wheel changes its size if the mod has a size setting.
+- The nearest corner is picked for you, so the HUD keeps its place when the window gets bigger or smaller, and it can never end up outside the screen. A frame at the bottom shows where the hotbar, hearts and food are.
+- Default puts it back where the mod had it, Cancel puts it back where you had it, and all the dragging together is one step to undo.
+- For mod makers: this works by itself for settings called like `hudCorner`, `hudOffsetX` and `hudOffsetY` (or `hudX` and `hudY`), `hudScale` and `hudEnabled`. Other names go in `SettingsForm.hud(...)`, `LogicConfigScreen.hud(...)` draws your real HUD while it is dragged, and `LogicHudScreen.open(...)` opens the same thing from your own screen. `HudSpot` does the math for drawing a HUD at its place.
+
 ## 0.8.0
 **New**
 - Edit a config file while the game runs. An open settings screen shows the new values within a second and says which setting was edited. What you already changed on the screen stays.

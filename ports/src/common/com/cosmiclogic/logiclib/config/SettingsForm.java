@@ -347,6 +347,41 @@ public final class SettingsForm {
         return this;
     }
 
+    // ---- where a HUD is (0.9.0) ----
+
+    private final Map<String, HudSpot.Keys> huds = new LinkedHashMap<>();
+
+    /**
+     * Says which settings are the place of a HUD, so the player can drag it there. Only needed if their names don't show it:
+     * hudCorner with hudOffsetX and hudOffsetY (or hudX and hudY), hudScale and hudEnabled are found by themselves.
+     * {@code scale} and {@code on} may be null.
+     */
+    public SettingsForm hud(String corner, String x, String y, String scale, String on) {
+        for (String key : new String[]{corner, x, y, scale, on}) {
+            if (key != null && !values.containsKey(key)) {
+                throw new IllegalArgumentException("no setting called " + key);
+            }
+        }
+        huds.put(corner, new HudSpot.Keys(corner, x, y, scale, on));
+        return this;
+    }
+
+    /** The settings of the HUD whose corner this row is, or null. */
+    public HudSpot.Keys hud(Row row) {
+        HudSpot.Keys k = huds.get(row.key);
+        return k != null ? k : HudSpot.find(this, row);
+    }
+
+    /** Where that HUD is now, or by default. */
+    public HudSpot hudSpot(HudSpot.Keys keys, boolean byDefault) {
+        return HudSpot.read(this, keys, byDefault);
+    }
+
+    /** Puts it somewhere else: writes its settings (not saved yet). */
+    public void moveHud(HudSpot.Keys keys, HudSpot to) {
+        HudSpot.write(this, keys, to);
+    }
+
     // ---- undo and what isn't saved yet (0.7.0) ----
 
     /** Changes that are undone together: what each setting was and what it became. */

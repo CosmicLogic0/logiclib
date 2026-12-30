@@ -1,5 +1,6 @@
 package com.cosmiclogic.logiclib.client;
 
+import com.cosmiclogic.logiclib.config.HudSpot;
 import com.cosmiclogic.logiclib.config.LogicConfig;
 import com.cosmiclogic.logiclib.config.SettingsForm;
 import com.cosmiclogic.logiclib.config.SettingsForm.Kind;
@@ -55,6 +56,9 @@ import java.util.function.Function;
  * Save shows how many settings aren't saved yet, and Cancel asks once before it drops them.
  *
  * <p>Since 0.8.0 the screen follows the config file: what is edited there while the screen is open shows up in it.
+ *
+ * <p>Since 0.9.0 a HUD's corner has a "..." button to drag it into place ({@link LogicHudScreen}); the settings are found by
+ * their names, or named with {@link SettingsForm#hud}. {@link #hud} says what the HUD looks like.
  */
 public class LogicConfigScreen extends Screen {
 
@@ -107,7 +111,14 @@ public class LogicConfigScreen extends Screen {
         LogicConfigScreen screen = new LogicConfigScreen(parent, form, preview, page, query, onlyChanged, back);
         screen.message = message;
         screen.messageIsProblem = messageIsProblem;
+        screen.hudExample = hudExample;
         return screen;
+    }
+
+    /** What the HUD looks like while the player drags it (0.9.0). Without this it is a gray box. */
+    public LogicConfigScreen hud(LogicHudScreen.Example example) {
+        hudExample = example;
+        return this;
     }
 
     // ---- the screen ----
@@ -130,6 +141,7 @@ public class LogicConfigScreen extends Screen {
     private final List<Object[]> refresh = new ArrayList<>(); // {Row, Runnable}: shows the value again after the wheel
     /** Numbers the player wants to type instead of slide (0.6.0). */
     private Set<String> typing = new HashSet<>();
+    private LogicHudScreen.Example hudExample;
     private String message;
     private boolean messageIsProblem;
     private int frames;
@@ -251,7 +263,11 @@ public class LogicConfigScreen extends Screen {
             };
             clicks.add(new Object[]{row, click});
             refresh.add(new Object[]{row, (Runnable) () -> b[0].setMessage(Component.nullToEmpty(valueText(row)))});
-            b[0] = button(x, y, FIELD_W, 18, valueText(row), click);
+            boolean hud = form.hud(row) != null;
+            if (hud) {
+                add(button(x + FIELD_W - 20, y, 20, 18, "...", () -> place(row)));
+            }
+            b[0] = button(x, y, FIELD_W - (hud ? 22 : 0), 18, valueText(row), click);
             return b[0];
         }
         if (row.slides()) {
@@ -454,6 +470,9 @@ public class LogicConfigScreen extends Screen {
         if (form.changed(row.key)) {
             more += text("logiclib.config.right_click", ". Right-click: default");
         }
+        if (form.hud(row) != null) {
+            more += text("logiclib.hud.tip", ". Press ... to drag the HUD into place");
+        }
         String all = tip.isEmpty() ? more : tip + (tip.endsWith(".") ? " " : ". ") + more;
         return tip.isEmpty() || d.wrap(all, width - 16, 3).size() <= 2 ? all : tip;
     }
@@ -512,6 +531,7 @@ public class LogicConfigScreen extends Screen {
 
     private void to(LogicConfigScreen next) {
         next.typing = typing;
+        next.hudExample = hudExample;
         open(Minecraft.getInstance(), next);
     }
 
@@ -579,6 +599,36 @@ public class LogicConfigScreen extends Screen {
             form.end();
             go(page);
         }, example));
+    }
+
+    /** Opens the screen where the player drags this HUD into place (0.9.0). False if this setting isn't a HUD's corner. */
+    boolean place(Row row) {
+        HudSpot.Keys keys = row == null ? null : form.hud(row);
+        if (keys == null) {
+            return false;
+        }
+        List<String> all = new ArrayList<>(java.util.Arrays.asList(keys.corner, keys.x, keys.y));
+        if (keys.scale != null) {
+            all.add(keys.scale);
+        }
+        List<String> were = new ArrayList<>();
+        for (String key : all) {
+            were.add(form.get(key));
+        }
+        HudSpot start = form.hudSpot(keys, false);
+        form.begin();   // however long it is dragged around, it is one step to undo
+        open(Minecraft.getInstance(), new LogicHudScreen(title.getString(), start, form.hudSpot(keys, true), spot -> {
+            for (int i = 0; i < all.size(); i++) {
+                form.set(all.get(i), were.get(i));   // back where it was means the same text as before, too
+            }
+            if (!spot.same(start)) {
+                form.moveHud(keys, spot);
+            }
+        }, () -> {
+            form.end();
+            go(page);
+        }, hudExample, keys.on != null && form.shown(keys.on).equals("false")));
+        return true;
     }
 
     public void pressReset() {
@@ -720,6 +770,11 @@ public class LogicConfigScreen extends Screen {
             }
         }
         return false;
+    }
+
+    /** Self-test: the ... button of a HUD's corner. */
+    boolean pressPlace(String key) {
+        return place(form.row(key));
     }
 
     /** Self-test: the # button of a number. */

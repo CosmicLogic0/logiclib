@@ -1,6 +1,7 @@
 package com.cosmiclogic.logiclib.client;
 
 import com.cosmiclogic.logiclib.LogicLib;
+import com.cosmiclogic.logiclib.config.HudSpot;
 import com.cosmiclogic.logiclib.config.LogicColor;
 import com.cosmiclogic.logiclib.config.LogicConfig;
 import com.cosmiclogic.logiclib.config.SettingsForm;
@@ -120,6 +121,10 @@ public final class ScreenSelfTest {
         Screen now = LogicConfigScreen.current(mc);
         if (step >= 11 && step <= 13) {
             colorSteps(mc, now);
+            return;
+        }
+        if (now instanceof LogicHudScreen) {
+            hudSteps((LogicHudScreen) now);
             return;
         }
         check(now instanceof LogicConfigScreen, "a settings screen stays open, not " + now);
@@ -317,6 +322,39 @@ public final class ScreenSelfTest {
                 check(f.get("limited").equals("7") && f.saved("limited").equals("3"), "what was changed here stays: " + f.get("limited"));
                 check(f.save() == null && config.get().seconds == 50 && config.get().limited == 7 && config.get().favorites.size() == 1
                         && !config.editedOnDisk(), "Save keeps both, and the edited list");
+                hud = new SettingsForm("logiclib").page("hud", SettingsForm.onOff("hudEnabled", false),
+                        SettingsForm.choice("hudCorner", "TOP_LEFT", "TOP_LEFT", "TOP_RIGHT", "BOTTOM_LEFT", "BOTTOM_RIGHT"),
+                        SettingsForm.number("hudOffsetX", 4, 0, 2000, true), SettingsForm.number("hudOffsetY", 4, 0, 2000, true),
+                        SettingsForm.number("hudScale", 100, 50, 300, true).step(10));
+                LogicConfigScreen.open(mc, LogicConfigScreen.create(null, hud).hud(new LogicHudScreen.Example() {
+                    @Override
+                    public int width(LogicDraw d) {
+                        return 60;
+                    }
+
+                    @Override
+                    public int height(LogicDraw d) {
+                        return 20;
+                    }
+
+                    @Override
+                    public void draw(LogicDraw d) {
+                        d.fill(0, 0, 60, 20, 0x80000000);
+                        examples++;
+                    }
+                }));
+                break;
+            case 36:
+                check(!s.pressPlace("hudEnabled") && s.pressPlace("hudCorner"), "a HUD's corner has a button to drag it");
+                break;
+            case 38:   // 37 is in hudSteps
+                check(f == hud && f.get("hudCorner").equals("BOTTOM_RIGHT") && f.unsaved() >= 3, "Done keeps the place: " + f.get("hudCorner"));
+                check(f.undo().size() >= 3 && f.get("hudCorner").equals("TOP_LEFT") && f.get("hudOffsetX").equals("4") && f.get("hudScale").equals("100")
+                        && !f.canUndo(), "however far it was dragged, it is one step to undo");
+                check(s.pressPlace("hudCorner"), "the HUD can be dragged again");
+                break;
+            case 40:   // 39 is in hudSteps
+                check(f.unsaved() == 0 && !f.canUndo() && f.get("hudOffsetY").equals("4"), "Cancel puts it back: " + f.get("hudOffsetY"));
                 done = true;
                 break;
             default:
@@ -324,7 +362,45 @@ public final class ScreenSelfTest {
         }
     }
 
-    private static int edits;
+    private static int edits, examples;
+    private static SettingsForm hud;
+
+    /** Drags a HUD around (0.9.0): snapping, the other corner, its size, the arrow keys, Default, Done and Cancel. */
+    private static void hudSteps(LogicHudScreen h) {
+        if (h.frames() == 0) {
+            check(++waited < 600, "the HUD screen was never drawn");
+            return;
+        }
+        waited = 0;
+        int w = h.width, t = h.height;
+        check(examples > 0, "the mod's HUD is drawn");
+        check(h.left() == 4 && h.top() == 4 && !h.grab(80, 10) && h.grab(10, 10), "the HUD is at the top left and can be grabbed: " + h.left());
+        h.drag(10 + 4, 10 + 40, 0);
+        check(h.left() == 4 && h.top() == 44 && hud.get("hudOffsetY").equals("44"), "it snaps to the edge: " + h.left() + ", " + h.top());
+        h.drag(10 + 4, 10 + 40, 1);
+        check(h.left() == 8 && hud.get("hudOffsetX").equals("8"), "the right button doesn't snap: " + h.left());
+        h.drag(w * 2, t * 2, 0);
+        check(h.left() == w - 64 && h.top() == t - 24 && hud.get("hudCorner").equals("BOTTOM_RIGHT") && hud.get("hudOffsetX").equals("4"),
+                "it stays on the screen, in the corner that is nearest: " + hud.get("hudCorner") + " " + h.left());
+        check(h.drop() && !h.drag(20, 20, 0) && h.left() == w - 64, "letting go");
+        if (step == 39) {
+            h.onClose();
+            step++;
+            return;
+        }
+        check(h.wheel(1) && hud.get("hudScale").equals("110") && h.left() == w - 66 - 4 && h.top() == t - 22 - 4, "the wheel changes the size, and it stays at the edge: "
+                + hud.get("hudScale") + ", " + h.left());
+        h.arrow(-10, 0);
+        h.arrow(0, -1);
+        check(hud.get("hudOffsetX").equals("14") && hud.get("hudOffsetY").equals("5"), "the arrow keys: " + hud.get("hudOffsetX"));
+        h.pressDefault();
+        check(h.left() == 4 && h.top() == 4 && hud.get("hudScale").equals("100") && hud.unsaved() == 0, "the Default button");
+        h.arrow(w, t);
+        check(h.spot().corner.equals("bottom_right") && h.left() == w - 60 && hud.get("hudOffsetX").equals("0"), "never off the screen: " + h.left());
+        h.pressDone();
+        step++;
+    }
+
 
     private static String keys(LogicConfigScreen s) {
         StringBuilder sb = new StringBuilder();
@@ -419,8 +495,37 @@ public final class ScreenSelfTest {
         check(n.slides() && w.slides() && !c.slides() && !SettingsForm.number("x", 0, 0, 5000, true).slides()
                 && SettingsForm.number("x", 0, 0, 5000, true).step(10).slides(), "which numbers slide");
         undoChecks();
+        hudChecks();
         f.reset();
         check(f.changed() == 0 && pressed[0] == 1 && f.get("w").equals("5") && f.get("c").equals("#112233") && f.get("o").isEmpty(), "reset");
+    }
+
+    /** Finding a HUD's settings and the math of dragging it (0.9.0). */
+    private static void hudChecks() {
+        SettingsForm.Row corner = SettingsForm.choice("hud.corner", "top_right", "top_left", "top_right", "bottom_left", "bottom_right"),
+                three = SettingsForm.choice("bar.corner", "top_left", "top_left", "top_right", "top"), alone = SettingsForm.choice("menuCorner", "top_left",
+                "top_left", "top_right", "bottom_left", "bottom_right"), odd = SettingsForm.choice("spot", "top_left", "top_left", "top_right", "bottom_left", "bottom_right");
+        SettingsForm f = new SettingsForm("x").page("hud", corner, SettingsForm.number("hud.x", 4, 0, 500, true), SettingsForm.number("hud.y", 8, 0, 500, true),
+                SettingsForm.number("hud.size", 1, 0.5, 3, false), SettingsForm.onOff("hud.on", true)).page("more", three, alone, odd,
+                SettingsForm.number("across", 0, 0, 50, true), SettingsForm.number("down", 0, 0, 50, true));
+        HudSpot.Keys k = f.hud(corner);
+        check(k != null && k.x.equals("hud.x") && k.y.equals("hud.y") && k.scale.equals("hud.size") && k.on.equals("hud.on"), "a HUD's settings are found by their names");
+        check(f.hud(three) == null && f.hud(alone) == null && f.hud(odd) == null && f.hud("spot", "across", "down", null, null).hud(odd).scale == null, "others only when the mod says so");
+        HudSpot s = f.hudSpot(k, false);
+        check(s.right() && !s.bottom() && s.left(400, 100) == 296 && s.top(300, 40) == 8 && s.resizes(), "a HUD at the top right");
+        int[] lines = s.move(152, 128, 400, 300, 100, 40, true);
+        check(lines[0] == 200 && lines[1] == 150 && s.left(400, 100) == 150 && s.top(300, 40) == 130, "it snaps to the middle: " + s.left(400, 100));
+        lines = s.move(158, 120, 400, 300, 100, 40, true);
+        check(lines[0] == -1 && lines[1] == -1 && s.corner.equals("top_right") && s.x == 142 && s.y == 120, "not from far away: " + s.corner + " " + s.x);
+        s.move(20, 290, 400, 300, 100, 40, false);
+        check(s.corner.equals("bottom_left") && s.x == 20 && s.y == 0 && s.left(60, 100) == 0, "never off the screen: " + s.corner + " " + s.y);
+        check(s.resize(-100) && s.scale == 0.5 && !s.resize(-1) && s.resize(1) && s.scale == 0.55, "sizes: " + s.scale);
+        f.moveHud(k, s);
+        check(f.get("hud.corner").equals("bottom_left") && f.get("hud.x").equals("20") && f.get("hud.y").equals("0") && f.get("hud.size").equals("0.55"), "written: " + f.get("hud.size"));
+        check(f.hudSpot(k, true).same(new HudSpot("TOP-RIGHT", 4, 8, 1)) && f.hudSpot(k, false).same(s) && s.same(s.copy().limit(1, 1)), "read back");
+        HudSpot far = f.hudSpot(f.hud(odd), false);
+        far.move(100, 0, 400, 300, 40, 40, false);
+        check(far.x == 50, "within the setting's limits: " + far.x);
     }
 
     /** Undo, redo and what isn't saved yet (0.7.0). */

@@ -32,5 +32,14 @@
   "logiclib.config.default": "Default: %s",
   "logiclib.config.problem": "In the file: %s",
   "logiclib.config.edited_one": "Edited in the file: %s",
-  "logiclib.config.edited": "%s settings were edited in the file."
+  "logiclib.config.edited": "%s settings were edited in the file.",
+  "logiclib.hud.default": "Default",
+  "logiclib.hud.help": "Drag it with the mouse (right button: no snapping) or press the arrow keys (Shift: 10 at once).",
+  "logiclib.hud.help_size": "The wheel changes its size.",
+  "logiclib.hud.off": "This HUD is switched off, but you can place it already.",
+  "logiclib.hud.tip": ". Press ... to drag the HUD into place",
+  "logiclib.hud.top_left": "Top left",
+  "logiclib.hud.top_right": "Top right",
+  "logiclib.hud.bottom_left": "Bottom left",
+  "logiclib.hud.bottom_right": "Bottom right"
 }
