@@ -1,5 +1,12 @@
 # LogicLib changelog
 
+## 0.5.0
+**New**
+- A search box in the settings screens. Press Search (or Ctrl+F), type part of a name, and settings from every page show up in one list. It also looks through descriptions, page names and choices, and you can change a setting right where you found it.
+- See what you changed: settings that aren't on their default have a yellow mark, and the Changed button lists only those, with how many there are.
+- Point at a setting to see its limits and default, like "1 to 64. Default: 16", after its description.
+- For mod makers: all of this works by itself for every screen made with `LogicConfigScreen` that has more than one page. `SettingsForm.find(...)`, `changed(key)`, `changed()` and `Row.limits()` are there for your own screens.
+
 ## 0.4.0
 **New**
 - A color picker. Every color in a mod's settings screen now has a "..." button that opens sliders for hue, saturation and brightness, a box for the color code and Minecraft's 16 dye colors. The mod's preview changes while you try colors, Done keeps the color and Cancel brings the old one back.

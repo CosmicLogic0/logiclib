@@ -193,12 +193,72 @@ public final class ScreenSelfTest {
                 check(base.use("color", null), "a color has a button for the color picker");
                 previews = 0;
                 break;
-            default:
+            case 14:
                 // the picker is closed with Cancel, so the base screen shows its first color again
                 check(f.get("color").equals("#00FF88"), "Cancel in the color picker brings the color back: " + f.get("color"));
-                done = true;
+                LogicConfigScreen.open(mc, ConfigScreens.open(LogicLib.MOD_ID, base));
+                break;
+            default:
+                searchSteps(mc, s, f);
+                step++;
+                return;
         }
         step++;
+    }
+
+    /** The search box, the "changed" list and its marks (0.5.0). */
+    private static void searchSteps(Minecraft mc, LogicConfigScreen s, SettingsForm f) {
+        switch (step) {
+            case 15:
+                check(f.changed() == 0 && s.query() == null, "nothing is changed yet: " + f.changed());
+                s.go(1);
+                break;
+            case 16:
+                s.toggleSearch();
+                break;
+            case 17:
+                check("".equals(s.query()) && s.rows().size() == SettingsForm.ROWS, "an empty search box shows every setting");
+                s.find("scal");
+                break;
+            case 18:
+                check(keys(s).equals("hud.scale"), "a search finds a setting on another page: " + keys(s));
+                check(s.use("hud.scale", "3"), "a found setting can be changed right there");
+                s.find("HUD");
+                break;
+            case 19:
+                check(keys(s).equals("hud.on hud.scale") && f.get("hud.scale").equals("3"), "a search looks at page names too: " + keys(s));
+                s.find("thick");
+                break;
+            case 20:
+                check(keys(s).equals("style"), "a search looks at the choices: " + keys(s));
+                s.find("no such setting");
+                break;
+            case 21:
+                check(s.rows().isEmpty(), "nothing found shows nothing");
+                s.toggleSearch();
+                break;
+            case 22:
+                check(s.query() == null && s.page() == 1, "closing the search goes back to the page: " + s.page());
+                check(f.changed() == 1 && f.changed("hud.scale") && !f.changed("range"), "one setting is changed: " + f.changed());
+                s.toggleChanged();
+                break;
+            case 23:
+                check(keys(s).equals("hud.scale"), "the list of changed settings: " + keys(s));
+                check(s.use("hud.scale", "1.50") && f.changed() == 0, "back on its default");
+                s.toggleChanged();
+                break;
+            default:
+                check(s.page() == 1 && config.get().hud.scale == 1.5, "the normal pages are back and nothing was saved");
+                done = true;
+        }
+    }
+
+    private static String keys(LogicConfigScreen s) {
+        StringBuilder sb = new StringBuilder();
+        for (SettingsForm.Row r : s.rows()) {
+            sb.append(sb.length() > 0 ? " " : "").append(r.key);
+        }
+        return sb.toString();
     }
 
     /** The color picker (0.4.0), opened from the base screen: Done keeps the color, Cancel brings the old one back. */
@@ -269,8 +329,16 @@ public final class ScreenSelfTest {
         check(f.set("c", "#445566").set("w", "9").save().startsWith("nine") && saved[0] == 0, "the mod can refuse to save");
         check(f.set("w", "8").save() == null && saved[0] == 1, "saved");
         f.row("go").press(f);
+        check(f.changed("w") && f.changed("c") && !f.changed("n") && !f.changed("o") && !f.changed("go") && f.changed() == 2, "changed settings: " + f.changed());
+        check(!f.set("n", "1.50").changed("n") && f.set("n", "x").changed("n") && f.set("o", "a").changed("o"), "what counts as changed");
+        List<SettingsForm.Row> hits = f.find(" C  o", row -> row.key.equals("c") ? "Color" : "Old color " + row.key, row -> "");
+        check(hits.size() == 5 && hits.get(0) == n && f.find("color", row -> row.key.equals("c") ? "Color" : "Old color", row -> "").get(0) == c
+                && f.find("zzz", row -> "", row -> "").isEmpty() && f.find("", row -> "", row -> "").size() == 5
+                && f.find("deep", row -> "", row -> row == w ? "Deeper" : "").equals(Collections.singletonList(w)), "the search");
+        check(w.limits()[0].equals("1") && w.limits()[1].equals("10") && c.limits() == null
+                && SettingsForm.number("x", 0, Double.NEGATIVE_INFINITY, 5, false).limits() == null, "limits");
         f.reset();
-        check(pressed[0] == 1 && f.get("w").equals("5") && f.get("c").equals("#112233") && f.get("o").isEmpty(), "reset");
+        check(f.changed() == 0 && pressed[0] == 1 && f.get("w").equals("5") && f.get("c").equals("#112233") && f.get("o").isEmpty(), "reset");
     }
 
     private static void check(boolean ok, String what) {

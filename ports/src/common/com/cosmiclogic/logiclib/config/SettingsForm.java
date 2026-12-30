@@ -127,6 +127,16 @@ public final class SettingsForm {
             }
         }
 
+        /** The value a setting starts with: empty where that is allowed, else its default. */
+        String start() {
+            return emptyKey != null ? "" : def;
+        }
+
+        /** The lowest and highest number, or null if this isn't a number or one of the ends is open (0.5.0). */
+        public String[] limits() {
+            return kind == Kind.NUMBER && Math.abs(min) < 1e9 && Math.abs(max) < 1e9 ? new String[]{number(min), number(max)} : null;
+        }
+
         /** The value after this one, for on/off and choice buttons (empty comes first where it is allowed). */
         public String next(String value) {
             List<String> all = new ArrayList<>();
@@ -222,7 +232,7 @@ public final class SettingsForm {
                 throw new IllegalArgumentException("two settings are called " + r.key);
             }
             if (r.kind != Kind.BUTTON) {
-                values.put(r.key, r.emptyKey != null ? "" : r.def);
+                values.put(r.key, r.start());
             }
         }
         pages.add(new Page(key, noteKey, Arrays.asList(rows.clone())));
@@ -281,11 +291,70 @@ public final class SettingsForm {
         return ok == null || ok.isEmpty() && r.emptyKey != null ? r == null ? "" : r.def : ok;
     }
 
+    /** True if this setting isn't on its default; a value that isn't valid counts too (0.5.0). */
+    public boolean changed(String key) {
+        Row r = rows.get(key);
+        if (r == null || r.kind == Kind.BUTTON) {
+            return false;
+        }
+        String now = r.check(values.get(key)), def = r.check(r.start());
+        return now == null || !now.equals(def == null ? r.start() : def);
+    }
+
+    /** How many settings aren't on their default (0.5.0). */
+    public int changed() {
+        int n = 0;
+        for (String key : rows.keySet()) {
+            n += changed(key) ? 1 : 0;
+        }
+        return n;
+    }
+
+    /** The page a row is on (0.5.0). */
+    public int pageOf(Row row) {
+        for (int i = 0; i < pages.size(); i++) {
+            if (pages.get(i).rows.contains(row)) {
+                return i;
+            }
+        }
+        return 0;
+    }
+
+    /**
+     * The settings that have every typed word somewhere in their texts, best first (0.5.0): the name starts with it, the
+     * name has it, then the rest (description, page, choices, key). Nothing typed finds everything, in the usual order.
+     *
+     * @param name the name the player sees
+     * @param more everything else the player may look for
+     */
+    public List<Row> find(String typed, Function<Row, String> name, Function<Row, String> more) {
+        String q = typed == null ? "" : typed.trim().toLowerCase(Locale.ROOT);
+        List<List<Row>> groups = Arrays.<List<Row>>asList(new ArrayList<Row>(), new ArrayList<Row>(), new ArrayList<Row>());
+        for (Row r : rows.values()) {
+            String n = String.valueOf(name.apply(r)).toLowerCase(Locale.ROOT);
+            String all = n + " " + words(r.key).toLowerCase(Locale.ROOT) + " " + r.key.toLowerCase(Locale.ROOT) + " "
+                    + String.valueOf(more.apply(r)).toLowerCase(Locale.ROOT);
+            boolean fits = true, inName = true;
+            for (String word : q.split("\\s+")) {
+                fits &= all.contains(word);
+                inName &= n.contains(word);
+            }
+            if (fits) {
+                groups.get(n.startsWith(q) ? 0 : inName ? 1 : 2).add(r);
+            }
+        }
+        List<Row> out = new ArrayList<>();
+        for (List<Row> g : groups) {
+            out.addAll(g);
+        }
+        return out;
+    }
+
     /** Every setting back to its default (empty where that is allowed). Not written until {@link #save()}. */
     public void reset() {
         for (Row r : rows.values()) {
             if (r.kind != Kind.BUTTON) {
-                values.put(r.key, r.emptyKey != null ? "" : r.def);
+                values.put(r.key, r.start());
             }
         }
     }

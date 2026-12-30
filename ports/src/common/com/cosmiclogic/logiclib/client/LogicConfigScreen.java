@@ -40,6 +40,10 @@ import java.util.function.Function;
  * Call it from client code only. For more than one row per field, build a {@link SettingsForm} and use
  * {@link #create(Screen, SettingsForm)}, with {@link #preview} to draw a live example next to the settings. The language
  * keys are described there.
+ *
+ * <p>Since 0.5.0 a form with more than one page also gets a search box (the Search button or Ctrl+F) and a list of the
+ * settings that aren't on their default. Changed settings have a yellow mark, and every description ends with the
+ * limits and the default.
  */
 public class LogicConfigScreen extends Screen {
 
@@ -76,12 +80,12 @@ public class LogicConfigScreen extends Screen {
     }
 
     public static LogicConfigScreen create(Screen parent, SettingsForm form) {
-        return new LogicConfigScreen(parent, form, null, 0);
+        return new LogicConfigScreen(parent, form, null, 0, null, false, 0);
     }
 
     /** This screen with a live example on the right. */
     public LogicConfigScreen preview(Preview preview) {
-        return new LogicConfigScreen(parent, form, preview, page);
+        return new LogicConfigScreen(parent, form, preview, page, query, onlyChanged, back);
     }
 
     // ---- the screen ----
@@ -90,18 +94,33 @@ public class LogicConfigScreen extends Screen {
     private final SettingsForm form;
     private final Preview preview;
     private final int page;
+    /** What is typed in the search box, or null when it isn't open (0.5.0). */
+    private final String query;
+    /** Only settings that aren't on their default (0.5.0). */
+    private final boolean onlyChanged;
+    /** The page to go back to after a search. */
+    private final int back;
+    /** All settings of a search or of the "changed" list; null on a normal page. */
+    private final List<Row> found;
     private final List<Object[]> boxes = new ArrayList<>();   // {Row, EditBox}
     private final List<Object[]> clicks = new ArrayList<>();  // {Row, Runnable}
     private String message;
     private boolean messageIsProblem;
     private int frames;
 
-    private LogicConfigScreen(Screen parent, SettingsForm form, Preview preview, int page) {
+    private LogicConfigScreen(Screen parent, SettingsForm form, Preview preview, int page, String query, boolean onlyChanged, int back) {
         super(title(form));
         this.parent = parent;
         this.form = form;
         this.preview = preview;
-        this.page = form.pages().isEmpty() ? 0 : Math.floorMod(page, form.pages().size());
+        this.query = query;
+        this.onlyChanged = onlyChanged;
+        this.back = back;
+        this.found = query == null && !onlyChanged ? null : form.find(query, this::label, this::searchText);
+        if (onlyChanged) {
+            found.removeIf(row -> !form.changed(row.key));
+        }
+        this.page = Math.floorMod(page, pageCount());
     }
 
     public SettingsForm form() {
@@ -122,12 +141,26 @@ public class LogicConfigScreen extends Screen {
         return message;
     }
 
-    private List<Row> rows() {
+    /** What is typed in the search box, or null when it isn't open. */
+    public String query() {
+        return query;
+    }
+
+    private int pageCount() {
+        return Math.max(1, found == null ? form.pages().size() : (found.size() + SettingsForm.ROWS - 1) / SettingsForm.ROWS);
+    }
+
+    /** The settings shown now. */
+    List<Row> rows() {
+        if (found != null) {
+            int from = Math.min(found.size(), page * SettingsForm.ROWS);
+            return found.subList(from, Math.min(found.size(), from + SettingsForm.ROWS));
+        }
         return form.pages().isEmpty() ? new ArrayList<>() : form.pages().get(page).rows;
     }
 
     private int left() {
-        return preview == null ? Math.max(4, (width - LABEL_W - FIELD_W) / 2) : Math.max(4, width / 2 - LABEL_W - FIELD_W - 4);
+        return preview == null ? Math.max(8, (width - LABEL_W - FIELD_W) / 2) : Math.max(8, width / 2 - LABEL_W - FIELD_W - 4);
     }
 
     @Override
@@ -139,9 +172,22 @@ public class LogicConfigScreen extends Screen {
             add(widget(row, x, y));
             y += ROW_H;
         }
-        if (form.pages().size() > 1) {
+        if (pageCount() > 1) {
             add(button(width / 2 - 110, 18, 20, 18, "<", () -> go(page - 1)));
             add(button(width / 2 + 90, 18, 20, 18, ">", () -> go(page + 1)));
+        }
+        if (form.pages().size() > 1) {
+            int w = Math.min(80, width / 2 - 116);
+            add(button(width / 2 + 114, 18, w, 18, query == null ? text("logiclib.config.search", "Search") : "x", this::toggleSearch));
+            add(button(width / 2 - 114 - w, 18, w, 18, changedText(w - 6), this::toggleChanged));
+            if (query != null) {
+                EditBox search = new EditBox(font, width / 2 - 86, 18, 172, 18, Component.nullToEmpty(text("logiclib.config.search", "Search")));
+                search.setMaxLength(60);
+                search.setValue(query);
+                search.setResponder(this::find);
+                add(search);
+                setInitialFocus(search);
+            }
         }
         int bw = Math.min(100, (width - 24) / 3);
         add(button(width / 2 - bw * 3 / 2 - 4, height - 26, bw, 20, text("logiclib.config.reset", "Reset to defaults"), this::pressReset));
@@ -183,6 +229,31 @@ public class LogicConfigScreen extends Screen {
         return box;
     }
 
+    /** Ctrl+F opens the search box. */
+    private boolean searchKey(int key, boolean ctrl) {
+        //#if MC >= 26.1
+        boolean f = key == com.mojang.blaze3d.platform.InputConstants.KEY_F;
+        //#else
+        boolean f = key == 70;
+        //#endif
+        if (f && ctrl && query == null && form.pages().size() > 1) {
+            toggleSearch();
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    //#if MC >= 1.21.9
+    public boolean keyPressed(net.minecraft.client.input.KeyEvent e) {
+        return searchKey(e.key(), e.hasControlDown()) || super.keyPressed(e);
+    }
+    //#else
+    public boolean keyPressed(int key, int scanCode, int modifiers) {
+        return searchKey(key, hasControlDown()) || super.keyPressed(key, scanCode, modifiers);
+    }
+    //#endif
+
     // ---- texts ----
 
     private static Component title(SettingsForm form) {
@@ -213,8 +284,53 @@ public class LogicConfigScreen extends Screen {
         return keyText(row.key, "", SettingsForm.words(row.key));
     }
 
+    /** In a search the names of a group say which group: "Hud: Scale". */
+    private String rowLabel(Row row) {
+        return found != null && row.key.indexOf('.') >= 0 ? pageName(row) + ": " + label(row) : label(row);
+    }
+
+    private String pageName(Row row) {
+        String key = form.pages().get(form.pageOf(row)).key;
+        return text("config." + form.modId() + ".page." + key, SettingsForm.words(key));
+    }
+
+    /** What the search looks through besides the name. */
+    private String searchText(Row row) {
+        StringBuilder sb = new StringBuilder(pageName(row)).append(' ').append(keyText(row.key, ".tip", ""));
+        for (String c : row.choices) {
+            sb.append(' ').append(valueText(row, c));
+        }
+        return sb.toString();
+    }
+
+    private String changedText(int room) {
+        if (onlyChanged) {
+            return text("logiclib.config.all", "All");
+        }
+        String s = text("logiclib.config.changed", "Changed: " + form.changed(), form.changed());
+        return font.width(s) <= room ? s : "* " + form.changed();
+    }
+
+    /** The description with the limits and the default, if there is room for them. */
+    private String tip(Row row, LogicDraw d) {
+        String tip = keyText(row.key, ".tip", "");
+        if (row.kind == Kind.BUTTON) {
+            return tip;
+        }
+        String[] limits = row.limits();
+        String more = limits == null ? "" : text("logiclib.config.limits", limits[0] + " to " + limits[1] + ". ", limits[0], limits[1]);
+        String def = row.emptyKey() != null ? text(row.emptyKey(), "Default") : row.kind == Kind.ON_OFF || row.kind == Kind.CHOICE ? valueText(row, row.def) : row.def;
+        more += text("logiclib.config.default", "Default: " + (def.isEmpty() ? "empty" : def), def);
+        String all = tip.isEmpty() ? more : tip + (tip.endsWith(".") ? " " : ". ") + more;
+        return tip.isEmpty() || d.wrap(all, width - 16, 3).size() <= 2 ? all : tip;
+    }
+
     private String valueText(Row row) {
-        String v = row.check(form.get(row.key));
+        return valueText(row, form.get(row.key));
+    }
+
+    private String valueText(Row row, String value) {
+        String v = row.check(value);
         if (v == null) {
             v = row.def;
         }
@@ -234,8 +350,28 @@ public class LogicConfigScreen extends Screen {
         show(target, null, false);
     }
 
+    /** Opens or closes the search box (0.5.0). */
+    public void toggleSearch() {
+        LogicConfigScreen next = query == null ? new LogicConfigScreen(parent, form, preview, 0, "", onlyChanged, found == null ? page : back)
+                : new LogicConfigScreen(parent, form, preview, onlyChanged ? 0 : back, null, onlyChanged, back);
+        open(Minecraft.getInstance(), next);
+    }
+
+    /** Shows the settings that fit what is typed, from every page (0.5.0). */
+    public void find(String typed) {
+        open(Minecraft.getInstance(), new LogicConfigScreen(parent, form, preview, 0, typed, onlyChanged, found == null ? page : back));
+    }
+
+    /** Shows only the settings that aren't on their default, or everything again (0.5.0). */
+    public void toggleChanged() {
+        int from = found == null ? page : back;
+        open(Minecraft.getInstance(), new LogicConfigScreen(parent, form, preview, onlyChanged && query == null ? from : 0, query, !onlyChanged, from));
+    }
+
     private void show(int target, String message, boolean problem) {
-        LogicConfigScreen next = new LogicConfigScreen(parent, form, preview, target);
+        // A bad value may be on any page, so that leaves the search.
+        LogicConfigScreen next = problem ? new LogicConfigScreen(parent, form, preview, target, null, false, 0)
+                : new LogicConfigScreen(parent, form, preview, target, query, onlyChanged, back);
         next.message = message;
         next.messageIsProblem = problem;
         open(Minecraft.getInstance(), next);
@@ -266,18 +402,12 @@ public class LogicConfigScreen extends Screen {
         Row bad = form.firstProblem();
         if (bad != null) {
             String value = form.get(bad.key), what = label(bad);
-            int at = page;
-            for (int i = 0; i < form.pages().size(); i++) {
-                if (form.pages().get(i).rows.contains(bad)) {
-                    at = i;
-                }
-            }
-            show(at, text("logiclib.config.bad_value", what + ": \"" + value + "\" isn't " + bad.wanted(), what, value, bad.wanted()), true);
+            show(form.pageOf(bad), text("logiclib.config.bad_value", what + ": \"" + value + "\" isn't " + bad.wanted(), what, value, bad.wanted()), true);
             return;
         }
         String problem = form.save();
         if (problem != null) {
-            show(page, problem, true);
+            show(found == null ? page : back, problem, true);
             return;
         }
         onClose();
@@ -326,19 +456,31 @@ public class LogicConfigScreen extends Screen {
     //#endif
         LogicDraw d = new LogicDraw(g);
         d.centered(title.getString(), width / 2, 5, 0xFFFFFF);
-        if (form.pages().size() > 1) {
+        if (found != null) {
+            if (query == null) {
+                d.centered(text("logiclib.config.only_changed", "Changed settings") + "  (" + (page + 1) + "/" + pageCount() + ")", width / 2, 23, 0xFFE08A);
+            }
+            if (found.isEmpty()) {
+                d.centered(onlyChanged && (query == null || query.isEmpty()) ? text("logiclib.config.none_changed", "Everything is on its default.")
+                        : text("logiclib.config.none_found", "No setting with that name."), width / 2, TOP + 20, 0x909090);
+            }
+        } else if (form.pages().size() > 1) {
             Page p = form.pages().get(page);
             d.centered(d.fit(text("config." + form.modId() + ".page." + p.key, SettingsForm.words(p.key)), 140)
                     + "  (" + (page + 1) + "/" + form.pages().size() + ")", width / 2, 23, 0xFFE08A);
         }
-        if (!form.pages().isEmpty() && form.pages().get(page).noteKey != null) {
+        if (found == null && !form.pages().isEmpty() && form.pages().get(page).noteKey != null) {
             d.centered(text(form.pages().get(page).noteKey, ""), width / 2, 33, 0x909090);
         }
         int x = left(), y = TOP;
         Row over = null;
         for (Row row : rows()) {
             boolean color = row.kind == Kind.COLOR;
-            d.text(d.fit(label(row), LABEL_W - (color ? 20 : 6)), x, y + 5, 0xFFFFFF, true);
+            boolean changed = form.changed(row.key);
+            if (changed) {
+                d.fill(x - 4, y + 3, x - 2, y + 15, 0xFFFFD75E);
+            }
+            d.text(d.fit(rowLabel(row), LABEL_W - (color ? 20 : 6)), x, y + 5, changed ? 0xFFE9A8 : 0xFFFFFF, true);
             if (color) {
                 int sx = x + LABEL_W - 14;
                 d.fill(sx - 1, y + 3, sx + 11, y + 15, 0xFF000000);
@@ -354,7 +496,8 @@ public class LogicConfigScreen extends Screen {
             }
             y += ROW_H;
         }
-        String tip = over == null ? "" : keyText(over.key, ".tip", "");
+        String tip = over != null ? tip(over, d) : query == null || found.isEmpty() ? ""
+                : found.size() == 1 ? text("logiclib.config.found_one", "1 setting") : text("logiclib.config.found", found.size() + " settings", found.size());
         List<String> lines = d.wrap(message != null ? message : tip, width - 16, 2);
         for (int i = 0; i < lines.size(); i++) {
             d.centered(lines.get(i), width / 2, height - 38 - 10 * (lines.size() - 1 - i),
