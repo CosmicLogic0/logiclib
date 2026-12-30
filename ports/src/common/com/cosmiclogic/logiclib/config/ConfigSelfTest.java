@@ -96,6 +96,8 @@ public final class ConfigSelfTest {
         c.save();
         check(LogicConfig.at(file, Sample.class, Sample::new).get().range == 33, "saved values come back");
 
+        editChecks(file);
+
         // Not JSON at all: defaults, and the old file is kept.
         write(file, "{\"range\": 40,,,");
         c.load();
@@ -105,6 +107,38 @@ public final class ConfigSelfTest {
         Files.delete(file);
         Files.delete(dir);
         return checks;
+    }
+
+    /** Edits while the game runs (0.8.0), with the real watcher. */
+    private static void editChecks(Path file) throws Exception {
+        write(file, "{\"range\": 20}");
+        int[] told = new int[1];
+        LogicConfig<Sample> c = LogicConfig.at(file, Sample.class, Sample::new).watch(v -> v.name = v.name.equals("bad") ? "checked" : v.name)
+                .onChange(v -> told[0]++);
+        check(!c.editedOnDisk() && !Files.exists(file.resolveSibling(file.getFileName() + ".tmp")), "our own file isn't an edit");
+        c.get().range = 21;
+        c.save();
+        Thread.sleep(ConfigWatcher.EVERY_MILLIS * 2 + 500);
+        check(told[0] == 0 && c.get().range == 21, "saving isn't an edit");
+        String edit = "{\"range\": 22, \"name\": \"bad\", \"hud\": {\"scale\": 9999}}";
+        write(file, edit);
+        check(c.editedOnDisk() && c.peek().range == 22 && c.get().range == 21, "looking at the file without using it");
+        for (int i = 0; i < 100 && told[0] == 0; i++) {
+            Thread.sleep(100L);
+        }
+        check(told[0] == 1 && c.get().range == 22 && c.get().hud.scale == 100 && c.problems().size() == 1, "an edit loads by itself: " + c.get().range);
+        check(c.get().name.equals("checked") && text(file).equals(edit), "the mod checks it first, and the open file is left alone");
+        write(file, "{\n  \"range\": 23,\n  \"name\": \"x\" \"speed\": 2\n}");
+        for (int i = 0; i < 100 && !c.problems().toString().contains("typo"); i++) {
+            Thread.sleep(100L);
+        }
+        check(c.problems().toString().contains("line 3") && c.get().range == 22 && c.peek() == null, "a typo changes nothing and says where: " + c.problems());
+        check(!Files.exists(file.resolveSibling(file.getFileName() + ".broken")), "the file with the typo is left alone");
+        write(file, "{\"range\": 24}");
+        for (int i = 0; i < 100 && told[0] == 1; i++) {
+            Thread.sleep(100L);
+        }
+        check(told[0] == 2 && c.get().range == 24 && c.problems().isEmpty(), "and loads once it's fixed");
     }
 
     private static void check(boolean ok, String what) {

@@ -297,12 +297,34 @@ public final class ScreenSelfTest {
                 check(f.changed() == 0 && !f.canRedo(), "Reset to defaults after an undo");
                 s.pressUndo();
                 break;
-            default:
+            case 34:
                 check(f.get("sounds").equals("false") && f.get("range").equals("64") && f.canRedo(), "Reset to defaults is one step to undo");
                 check(config.get().range == 16 && config.get().sounds, "nothing was saved");
+                f.remember();
+                try {   // 0.8.0: somebody edits the file: one setting that isn't touched here, and one that is
+                    f.set("limited", "7");
+                    Files.write(config.getFile(), "{\"seconds\": 50, \"limited\": 3, \"favorites\": [\"edited\"]}".getBytes(StandardCharsets.UTF_8));
+                } catch (java.io.IOException e) {
+                    throw new IllegalStateException(e);
+                }
+                break;
+            case 35:
+                if (!f.get("seconds").equals("50") && ++edits < 600) {
+                    step--;   // the screen looks once a second
+                    return;
+                }
+                check(f.get("seconds").equals("50") && s.message() != null, "an edit of the file shows up on the screen: " + f.get("seconds"));
+                check(f.get("limited").equals("7") && f.saved("limited").equals("3"), "what was changed here stays: " + f.get("limited"));
+                check(f.save() == null && config.get().seconds == 50 && config.get().limited == 7 && config.get().favorites.size() == 1
+                        && !config.editedOnDisk(), "Save keeps both, and the edited list");
                 done = true;
+                break;
+            default:
+                throw new IllegalStateException("no step " + step);
         }
     }
+
+    private static int edits;
 
     private static String keys(LogicConfigScreen s) {
         StringBuilder sb = new StringBuilder();

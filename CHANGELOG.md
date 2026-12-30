@@ -1,5 +1,17 @@
 # LogicLib changelog
 
+## 0.8.0
+**New**
+- Edit a config file while the game runs. An open settings screen shows the new values within a second and says which setting was edited. What you already changed on the screen stays.
+- Mods can load edits by themselves now, without a restart or a reload command. A mod turns this on with one line, and its settings are used about two seconds after you save the file.
+- A typo doesn't cost you your settings anymore in those mods: the last good ones stay in use, the log says which line the typo is in, and the file loads as soon as it's fixed.
+- The settings screen tells you when something in the file wasn't valid. Until now that was only in the log.
+- For mod makers: `CONFIG.watch()`, or `watch(check)` to check the new values yourself first, `onChange(...)`, `peek()`, `editedOnDisk()`, and `LogicConfig.watchFile(...)` for files of your own. `SettingsForm.follow(...)` does the same for your own forms.
+
+**Improved**
+- Saving in the settings screen keeps lists and other things that were edited in the file meanwhile, instead of writing the old ones back.
+- Config files are swapped in one go, so a crash or a full disk while saving can't leave half a file.
+
 ## 0.7.0
 **New**
 - Undo and Redo in every settings screen, with buttons and with Ctrl+Z and Ctrl+Y. Dragging a slider, typing a word, trying colors or pressing a theme button is one step each, and even "Reset to defaults" can be undone. If the setting is on another page, that page opens.

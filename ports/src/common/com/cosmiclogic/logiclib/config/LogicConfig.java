@@ -26,6 +26,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -48,6 +49,10 @@ import java.util.function.Supplier;
  * {@link #problems()} lists it so a mod can tell the player. Text that means the right thing ({@code "20"} for a number,
  * {@code "off"} for true/false) is accepted. Only a file that isn't JSON at all is replaced with the defaults; the old
  * one is kept as {@code <name>.json.broken}.
+ *
+ * <p>Since 0.8.0 a config can load by itself when its file is edited while the game runs: call {@link #watch()} once
+ * after creating it, or {@link #watch(Consumer)} if your mod checks the values itself. A file with a typo changes nothing
+ * then: the last good settings stay in use until the typo is gone. {@link #onChange} tells your mod about new values.
  */
 public final class LogicConfig<T> {
 
@@ -66,7 +71,12 @@ public final class LogicConfig<T> {
     private final Class<T> type;
     private final Supplier<T> defaults;
     private volatile List<String> problems = Collections.emptyList();
-    private T value;
+    private volatile T value;
+    /** The text of the file as we know it: what was read or written last (0.8.0). */
+    private volatile String known = "";
+    private volatile boolean watched;
+    private volatile Consumer<T> check = v -> { };
+    private final List<Consumer<T>> listeners = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     private LogicConfig(Path file, Class<T> type, Supplier<T> defaults) {
         this.file = file;
@@ -101,6 +111,123 @@ public final class LogicConfig<T> {
     /** What was wrong in the file the last time it was loaded, one line per setting. Empty if nothing was (0.2.0). */
     public List<String> problems() {
         return problems;
+    }
+
+    // ---- edits while the game runs (0.8.0) ----
+
+    /** From now on, edits of the file are used within about two seconds. */
+    public LogicConfig<T> watch() {
+        return watch(v -> { });
+    }
+
+    /**
+     * Like {@link #watch()}, for a mod that checks its values itself: {@code check} gets the new values before anything
+     * uses them and may correct them. It runs on LogicLib's own thread; if it throws, the old values stay.
+     */
+    public synchronized LogicConfig<T> watch(Consumer<T> check) {
+        this.check = check;
+        if (!watched) {
+            watched = true;
+            ConfigWatcher.add(file, this::loadEdit);
+        }
+        return this;
+    }
+
+    /** Watches a file of your own, one that isn't a LogicConfig. {@code edited} runs on LogicLib's own thread. */
+    public static void watchFile(Path file, Runnable edited) {
+        ConfigWatcher.add(file, edited);
+    }
+
+    /**
+     * Runs after an edit of a watched file was loaded, and after the settings screen saved. For things that were set up
+     * from the settings. It may run on LogicLib's own thread: hand game work to {@code server.execute(...)}.
+     */
+    public LogicConfig<T> onChange(Consumer<T> listener) {
+        listeners.add(listener);
+        return this;
+    }
+
+    void tellListeners() {
+        for (Consumer<T> l : listeners) {
+            try {
+                l.accept(value);
+            } catch (RuntimeException e) {
+                LogicLib.LOG.warn("Config {}: a mod couldn't use the new settings: {}", file.getFileName(), e.toString());
+            }
+        }
+    }
+
+    /** True if somebody edited the file since we read or wrote it. */
+    public boolean editedOnDisk() {
+        String text = read();
+        return text != null && !text.equals(known);
+    }
+
+    /** The values in the file right now, without using them; null if there is no file or it has a typo. */
+    public T peek() {
+        String text = read();
+        try {
+            return text == null ? null : GSON.fromJson(checked(text, new ArrayList<>()), type);
+        } catch (RuntimeException typo) {
+            return null;
+        }
+    }
+
+    /** Uses an edited file. The file itself is left alone: the player may still have it open. */
+    private void loadEdit() {
+        synchronized (this) {
+            String text = read();
+            if (text == null || text.equals(known)) {
+                return;   // our own save, or it's gone
+            }
+            known = text;
+            List<String> found = new ArrayList<>();
+            T now;
+            try {
+                now = GSON.fromJson(checked(text, found), type);
+            } catch (RuntimeException typo) {
+                found.clear();
+                found.add("the file has a typo" + where(typo) + ", so the settings from before are still used");
+                problems = Collections.unmodifiableList(found);
+                LogicLib.LOG.warn("Config {} has a typo{}. The settings from before are still used.", file.getFileName(), where(typo));
+                return;
+            }
+            check.accept(now);
+            problems = Collections.unmodifiableList(found);
+            for (String problem : found) {
+                LogicLib.LOG.warn("Config {}: {}", file.getFileName(), problem);
+            }
+            value = now;
+        }
+        LogicLib.LOG.info("Config {} was edited: the new settings are used now", file.getFileName());
+        tellListeners();
+    }
+
+    /** " in line 5", from Gson's own words, or "". */
+    static String where(RuntimeException typo) {
+        for (Throwable t = typo; t != null; t = t.getCause()) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("line (\\d+)").matcher(String.valueOf(t.getMessage()));
+            if (m.find()) {
+                return " in line " + m.group(1);
+            }
+        }
+        return "";
+    }
+
+    private JsonObject checked(String text, List<String> found) {
+        JsonElement parsed = parse(text);
+        if (parsed == null || !parsed.isJsonObject()) {
+            throw new IllegalStateException("not a JSON object");
+        }
+        return merge(type, GSON.toJsonTree(defaults.get()).getAsJsonObject(), parsed.getAsJsonObject(), "", found);
+    }
+
+    private String read() {
+        try {
+            return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+        } catch (IOException gone) {
+            return null;
+        }
     }
 
     /** Reloads from disk, adding any missing fields with their default values. */
@@ -300,10 +427,21 @@ public final class LogicConfig<T> {
         return new JsonParser().parse(text);
     }
 
+    /** Writes a new file next to the old one and swaps them, so a crash can't leave half a file (0.8.0). */
     private void write(JsonObject json) {
+        String text = GSON.toJson(json);
+        known = text;
+        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
         try {
             Files.createDirectories(file.getParent());
-            Files.write(file, GSON.toJson(json).getBytes(StandardCharsets.UTF_8));
+            Path real = Files.exists(file) ? file.toRealPath() : file, half = real.resolveSibling(real.getFileName() + ".tmp");
+            try {
+                Files.write(half, bytes);
+                Files.move(half, real, StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException notThere) {   // a folder we may not add files to, or the file is open elsewhere
+                Files.deleteIfExists(half);
+                Files.write(file, bytes);
+            }
         } catch (IOException e) {
             LogicLib.LOG.warn("Could not save config {}: {}", file.getFileName(), e.getMessage());
         }

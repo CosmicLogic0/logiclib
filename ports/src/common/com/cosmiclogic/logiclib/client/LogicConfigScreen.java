@@ -53,6 +53,8 @@ import java.util.function.Function;
  *
  * <p>Since 0.7.0 there are Undo and Redo buttons (Ctrl+Z, Ctrl+Y), a right-click puts one setting back to its default,
  * Save shows how many settings aren't saved yet, and Cancel asks once before it drops them.
+ *
+ * <p>Since 0.8.0 the screen follows the config file: what is edited there while the screen is open shows up in it.
  */
 public class LogicConfigScreen extends Screen {
 
@@ -89,13 +91,23 @@ public class LogicConfigScreen extends Screen {
     }
 
     public static LogicConfigScreen create(Screen parent, SettingsForm form) {
+        form.catchUp();
         form.remember();
-        return new LogicConfigScreen(parent, form, null, 0, null, false, 0);
+        LogicConfigScreen screen = new LogicConfigScreen(parent, form, null, 0, null, false, 0);
+        List<String> problems = form.problems();
+        if (!problems.isEmpty()) {   // 0.8.0: a bad value in the file would only be in the log otherwise
+            screen.message = text("logiclib.config.problem", "In the file: " + problems.get(0), problems.get(0));
+            screen.messageIsProblem = true;
+        }
+        return screen;
     }
 
     /** This screen with a live example on the right. */
     public LogicConfigScreen preview(Preview preview) {
-        return new LogicConfigScreen(parent, form, preview, page, query, onlyChanged, back);
+        LogicConfigScreen screen = new LogicConfigScreen(parent, form, preview, page, query, onlyChanged, back);
+        screen.message = message;
+        screen.messageIsProblem = messageIsProblem;
+        return screen;
     }
 
     // ---- the screen ----
@@ -603,6 +615,31 @@ public class LogicConfigScreen extends Screen {
         open(Minecraft.getInstance(), parent);
     }
 
+    // ---- the file is edited while the screen is open (0.8.0) ----
+
+    private long lastLook = System.currentTimeMillis();
+
+    /** About once a second: shows what was edited in the file. What was changed on the screen stays. */
+    private void followFile() {
+        long now = System.currentTimeMillis();
+        if (now - lastLook < 1000L) {
+            return;
+        }
+        lastLook = now;
+        List<Row> edited = form.catchUp();
+        if (edited.isEmpty()) {
+            return;
+        }
+        for (Object[] o : refresh) {
+            if (edited.contains(o[0])) {
+                ((Runnable) o[1]).run();
+            }
+        }
+        message = edited.size() == 1 ? text("logiclib.config.edited_one", "Edited in the file: " + label(edited.get(0)), label(edited.get(0)))
+                : text("logiclib.config.edited", edited.size() + " settings were edited in the file.", edited.size());
+        messageIsProblem = false;
+    }
+
     // ---- undo and reset one (0.7.0) ----
 
     /** Takes back the last change and shows its page. */
@@ -788,6 +825,7 @@ public class LogicConfigScreen extends Screen {
             }
         }
         labels();
+        followFile();
         frames++;
     }
 

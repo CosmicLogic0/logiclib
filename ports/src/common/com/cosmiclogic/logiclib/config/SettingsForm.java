@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * What a settings screen shows (0.3.0): pages of rows, the values being edited (as text) and how they are saved.
@@ -610,6 +611,51 @@ public final class SettingsForm {
         return problem;
     }
 
+    // ---- somebody edits the file while the screen is open (0.8.0) ----
+
+    private Supplier<Map<String, String>> edits = () -> null;
+    private Supplier<List<String>> problems = Collections::emptyList;
+
+    /**
+     * Lets the screen follow a file that is edited elsewhere: {@code edits} is asked about once a second for the values
+     * in the file, and answers null while nothing changed. {@link #of} does this by itself.
+     */
+    public SettingsForm follow(Supplier<Map<String, String>> edits) {
+        this.edits = edits;
+        return this;
+    }
+
+    /** What the screen says when it opens, like settings in the file that weren't valid. */
+    public SettingsForm problems(Supplier<List<String>> problems) {
+        this.problems = problems;
+        return this;
+    }
+
+    public List<String> problems() {
+        return problems.get();
+    }
+
+    /** Takes over what was edited in the file. What the player already changed on the screen stays. Returns the settings that are different now. */
+    public List<Row> catchUp() {
+        Map<String, String> file = edits.get();
+        List<Row> out = new ArrayList<>();
+        if (file == null) {
+            return out;
+        }
+        for (Map.Entry<String, String> e : file.entrySet()) {
+            Row r = rows.get(e.getKey());
+            if (r == null || !values.containsKey(r.key) || e.getValue().equals(saved(r.key))) {
+                continue;
+            }
+            if (!unsaved(r.key)) {
+                values.put(r.key, e.getValue());
+                out.add(r);
+            }
+            saved.put(r.key, e.getValue());
+        }
+        return out;
+    }
+
     // ---- from a LogicConfig ----
 
     /**
@@ -624,7 +670,29 @@ public final class SettingsForm {
         Object defaults = config.newDefaults();
         Map<String, Field[]> paths = new LinkedHashMap<>();
         form.addFields("general", new Field[0], config.get(), defaults, limits, paths);
+        form.problems(config::problems);
+        form.follow(() -> {
+            Object file = config.editedOnDisk() ? config.peek() : null;
+            Map<String, String> texts = new LinkedHashMap<>();
+            for (Map.Entry<String, Field[]> e : paths.entrySet()) {
+                try {
+                    Object at = file == null ? config.get() : file;
+                    for (Field step : e.getValue()) {
+                        at = at == null ? null : step.get(at);
+                    }
+                    if (at != null) {
+                        texts.put(e.getKey(), text(at));
+                    }
+                } catch (ReflectiveOperationException | RuntimeException skip) {
+                    // that one stays as it is on the screen
+                }
+            }
+            return texts;
+        });
         form.onSave(values -> {
+            if (config.editedOnDisk() && config.peek() != null) {
+                config.load();   // lists and other things that aren't on the screen may have been edited in the file
+            }
             for (Map.Entry<String, Field[]> e : paths.entrySet()) {
                 try {
                     write(config.get(), e.getValue(), values.get(e.getKey()));
@@ -633,6 +701,7 @@ public final class SettingsForm {
                 }
             }
             config.save();
+            config.tellListeners();
             return null;
         });
         return form;

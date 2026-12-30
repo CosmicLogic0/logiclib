@@ -29,3 +29,6 @@ logiclib.config.found_one=1 setting
 logiclib.config.found=%s settings
 logiclib.config.limits=%s to %s. 
 logiclib.config.default=Default: %s
+logiclib.config.problem=In the file: %s
+logiclib.config.edited_one=Edited in the file: %s
+logiclib.config.edited=%s settings were edited in the file.
