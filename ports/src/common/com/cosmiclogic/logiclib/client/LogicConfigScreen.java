@@ -13,6 +13,7 @@ import net.minecraft.client.gui.GuiGraphics;
 //#else
 import com.mojang.blaze3d.vertex.PoseStack;
 //#endif
+import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -23,8 +24,10 @@ import net.minecraft.network.chat.TranslatableComponent;
 //#endif
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
@@ -44,6 +47,9 @@ import java.util.function.Function;
  * <p>Since 0.5.0 a form with more than one page also gets a search box (the Search button or Ctrl+F) and a list of the
  * settings that aren't on their default. Changed settings have a yellow mark, and every description ends with the
  * limits and the default.
+ *
+ * <p>Since 0.6.0 a number with limits is a slider (the # button switches to typing it) and the mouse wheel changes the
+ * number, choice or on/off setting under the mouse; {@code SettingsForm.Row.step} sets how far one step goes.
  */
 public class LogicConfigScreen extends Screen {
 
@@ -103,7 +109,11 @@ public class LogicConfigScreen extends Screen {
     /** All settings of a search or of the "changed" list; null on a normal page. */
     private final List<Row> found;
     private final List<Object[]> boxes = new ArrayList<>();   // {Row, EditBox}
+    private final List<Object[]> sliders = new ArrayList<>(); // {Row, NumberSlider}
     private final List<Object[]> clicks = new ArrayList<>();  // {Row, Runnable}
+    private final List<Object[]> refresh = new ArrayList<>(); // {Row, Runnable}: shows the value again after the wheel
+    /** Numbers the player wants to type instead of slide (0.6.0). */
+    private Set<String> typing = new HashSet<>();
     private String message;
     private boolean messageIsProblem;
     private int frames;
@@ -167,6 +177,8 @@ public class LogicConfigScreen extends Screen {
     protected void init() {
         boxes.clear();
         clicks.clear();
+        refresh.clear();
+        sliders.clear();
         int x = left() + LABEL_W, y = TOP;
         for (Row row : rows()) {
             add(widget(row, x, y));
@@ -209,8 +221,18 @@ public class LogicConfigScreen extends Screen {
                 b[0].setMessage(Component.nullToEmpty(valueText(row)));
             };
             clicks.add(new Object[]{row, click});
+            refresh.add(new Object[]{row, (Runnable) () -> b[0].setMessage(Component.nullToEmpty(valueText(row)))});
             b[0] = button(x, y, FIELD_W, 18, valueText(row), click);
             return b[0];
+        }
+        if (row.slides()) {
+            add(button(x + FIELD_W - 18, y, 18, 18, slider(row) ? "#" : "<>", () -> toggleTyping(row)));
+        }
+        if (slider(row)) {
+            NumberSlider bar = new NumberSlider(x, y, row);
+            sliders.add(new Object[]{row, bar});
+            refresh.add(new Object[]{row, (Runnable) bar::follow});
+            return bar;
         }
         boolean color = row.kind == Kind.COLOR;
         if (color) {
@@ -218,7 +240,7 @@ public class LogicConfigScreen extends Screen {
             clicks.add(new Object[]{row, click});
             add(button(x + FIELD_W - 20, y, 20, 18, "...", click));
         }
-        EditBox box = new EditBox(font, x + 1, y, FIELD_W - (color ? 24 : 2), 18, Component.nullToEmpty(label(row)));
+        EditBox box = new EditBox(font, x + 1, y, FIELD_W - (color || row.slides() ? 24 : 2), 18, Component.nullToEmpty(label(row)));
         box.setMaxLength(row.kind == Kind.TEXT ? 256 : color ? 7 : 24);
         box.setValue(form.get(row.key));
         box.setResponder(v -> {
@@ -226,8 +248,53 @@ public class LogicConfigScreen extends Screen {
             message = null;
         });
         boxes.add(new Object[]{row, box});
+        refresh.add(new Object[]{row, (Runnable) () -> box.setValue(form.get(row.key))});
         return box;
     }
+
+    /** A number between its limits (0.6.0). */
+    private final class NumberSlider extends AbstractSliderButton {
+        private final Row row;
+
+        NumberSlider(int x, int y, Row row) {
+            super(x, y, FIELD_W - 20, 18, Component.nullToEmpty(""), row.position(form.get(row.key)));
+            this.row = row;
+            updateMessage();
+        }
+
+        @Override
+        protected void updateMessage() {
+            setMessage(Component.nullToEmpty(form.get(row.key)));
+        }
+
+        @Override
+        protected void applyValue() {
+            form.set(row.key, row.at(value));
+            message = null;
+        }
+
+        void follow() {
+            value = row.position(form.get(row.key));
+            updateMessage();
+        }
+
+        void move(double to) {
+            value = to;
+            applyValue();
+            updateMessage();
+        }
+    }
+
+    @Override
+    //#if MC >= 1.20.2
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        return wheel(mouseX, mouseY, (int) Math.signum(scrollY)) || super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+    //#else
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollY) {
+        return wheel(mouseX, mouseY, (int) Math.signum(scrollY)) || super.mouseScrolled(mouseX, mouseY, scrollY);
+    }
+    //#endif
 
     /** Ctrl+F opens the search box. */
     private boolean searchKey(int key, boolean ctrl) {
@@ -354,18 +421,18 @@ public class LogicConfigScreen extends Screen {
     public void toggleSearch() {
         LogicConfigScreen next = query == null ? new LogicConfigScreen(parent, form, preview, 0, "", onlyChanged, found == null ? page : back)
                 : new LogicConfigScreen(parent, form, preview, onlyChanged ? 0 : back, null, onlyChanged, back);
-        open(Minecraft.getInstance(), next);
+        to(next);
     }
 
     /** Shows the settings that fit what is typed, from every page (0.5.0). */
     public void find(String typed) {
-        open(Minecraft.getInstance(), new LogicConfigScreen(parent, form, preview, 0, typed, onlyChanged, found == null ? page : back));
+        to(new LogicConfigScreen(parent, form, preview, 0, typed, onlyChanged, found == null ? page : back));
     }
 
     /** Shows only the settings that aren't on their default, or everything again (0.5.0). */
     public void toggleChanged() {
         int from = found == null ? page : back;
-        open(Minecraft.getInstance(), new LogicConfigScreen(parent, form, preview, onlyChanged && query == null ? from : 0, query, !onlyChanged, from));
+        to(new LogicConfigScreen(parent, form, preview, onlyChanged && query == null ? from : 0, query, !onlyChanged, from));
     }
 
     private void show(int target, String message, boolean problem) {
@@ -374,7 +441,54 @@ public class LogicConfigScreen extends Screen {
                 : new LogicConfigScreen(parent, form, preview, target, query, onlyChanged, back);
         next.message = message;
         next.messageIsProblem = problem;
+        to(next);
+    }
+
+    private void to(LogicConfigScreen next) {
+        next.typing = typing;
         open(Minecraft.getInstance(), next);
+    }
+
+    /** A number shows as a slider, unless it isn't valid now or the player wants to type it. */
+    private boolean slider(Row row) {
+        return row.slides() && !typing.contains(row.key) && row.check(form.get(row.key)) != null;
+    }
+
+    private void toggleTyping(Row row) {
+        if (!typing.remove(row.key)) {
+            typing.add(row.key);
+        }
+        go(page);
+    }
+
+    /** The mouse wheel: changes the setting under the mouse, or turns the page over the page's name. False if there's nothing there. */
+    boolean wheel(double mouseX, double mouseY, int steps) {
+        if (steps == 0) {
+            return false;
+        }
+        if (mouseY >= 18 && mouseY < 36 && Math.abs(mouseX - width / 2.0) < 110 && pageCount() > 1) {
+            go(page - steps);
+            return true;
+        }
+        int i = (int) Math.floor((mouseY - TOP) / ROW_H);
+        if (i < 0 || i >= rows().size() || mouseX < left() || mouseX >= left() + LABEL_W + FIELD_W) {
+            return false;
+        }
+        Row row = rows().get(i);
+        String now = form.get(row.key);
+        String then = row.kind == Kind.NUMBER ? row.nudge(now, steps)
+                : row.kind == Kind.ON_OFF || row.kind == Kind.CHOICE ? row.next(now, -steps) : null;
+        if (then == null) {
+            return false;
+        }
+        form.set(row.key, then);
+        message = null;
+        for (Object[] o : refresh) {
+            if (o[0] == row) {
+                ((Runnable) o[1]).run();
+            }
+        }
+        return true;
     }
 
     private void press(Row row) {
@@ -418,8 +532,40 @@ public class LogicConfigScreen extends Screen {
         open(Minecraft.getInstance(), parent);
     }
 
+    /** Self-test: drags this row's slider (0 to 1). False if it isn't a slider here. */
+    boolean slide(String key, double to) {
+        for (Object[] o : sliders) {
+            if (((Row) o[0]).key.equals(key)) {
+                ((NumberSlider) o[1]).move(to);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Self-test: turns the wheel over this row. */
+    boolean wheelOver(String key, int steps) {
+        for (int i = 0; i < rows().size(); i++) {
+            if (rows().get(i).key.equals(key)) {
+                return wheel(left() + 10, TOP + i * ROW_H + 5, steps);
+            }
+        }
+        return false;
+    }
+
+    /** Self-test: the # button of a number. */
+    void pressTyping(String key) {
+        toggleTyping(form.row(key));
+    }
+
     /** Self-test: clicks this row's button, or types in its box. False if the row isn't on this page. */
     boolean use(String key, String typed) {
+        for (Row row : rows()) {
+            if (typed != null && row.key.equals(key) && slider(row)) {   // like the # button, then typing
+                form.set(key, typed);
+                return true;
+            }
+        }
         for (Object[] o : typed == null ? clicks : boxes) {
             if (((Row) o[0]).key.equals(key)) {
                 if (typed == null) {

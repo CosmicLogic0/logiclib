@@ -50,6 +50,7 @@ public final class SettingsForm {
         public final List<String> choices;
         final double min, max;
         final boolean whole;
+        private double step;
         private String emptyKey;
         private Function<SettingsForm, String> press, buttonText;
 
@@ -137,15 +138,76 @@ public final class SettingsForm {
             return kind == Kind.NUMBER && Math.abs(min) < 1e9 && Math.abs(max) < 1e9 ? new String[]{number(min), number(max)} : null;
         }
 
+        /** How far one step of the slider or the mouse wheel goes (0.6.0). Without it: 1, or about a hundredth of the range. */
+        public Row step(double step) {
+            if (!(step > 0) || whole && step != Math.rint(step)) {
+                throw new IllegalArgumentException(key + ": a step of " + step);
+            }
+            this.step = step;
+            return this;
+        }
+
+        /** The step in use (0.6.0). */
+        public double step() {
+            if (step > 0) {
+                return step;
+            }
+            if (whole || limits() == null) {
+                return whole ? 1 : 0.1;
+            }
+            double about = (max - min) / 100, ten = Math.pow(10, Math.floor(Math.log10(about) + 1e-9));
+            return !(about > 0) ? 0.1 : about / ten >= 5 - 1e-9 ? 5 * ten : ten;
+        }
+
+        /** True for a number that is easy to pick with a slider: it has both limits and not too many steps (0.6.0). */
+        public boolean slides() {
+            return limits() != null && emptyKey == null && max > min && (max - min) / step() <= 1000;
+        }
+
+        /** Where a value is between the lowest (0) and highest (1) number (0.6.0). */
+        public double position(String value) {
+            String v = check(value);
+            return v == null || v.isEmpty() || !(max > min) ? 0 : (Double.parseDouble(v) - min) / (max - min);
+        }
+
+        /** The value at a place between the lowest (0) and highest (1) number, on a whole step (0.6.0). */
+        public String at(double position) {
+            double p = Math.max(0, Math.min(1, position));
+            return p >= 1 ? number(max) : onStep(BigDecimal.valueOf(Math.round(p * (max - min) / step())));
+        }
+
+        /** The value so many steps up (or down), never past the limits (0.6.0). Something that isn't a number starts at the default. */
+        public String nudge(String value, int steps) {
+            String now = check(value);
+            if (now == null || now.isEmpty()) {
+                now = def;
+            }
+            BigDecimal to = new BigDecimal(now).add(BigDecimal.valueOf(step()).multiply(BigDecimal.valueOf(steps)));
+            if (to.doubleValue() <= min || to.doubleValue() >= max) {
+                return number(to.doubleValue() <= min ? min : max);
+            }
+            return plain(to);
+        }
+
+        private String onStep(BigDecimal steps) {
+            BigDecimal v = BigDecimal.valueOf(min).add(BigDecimal.valueOf(step()).multiply(steps));
+            return v.doubleValue() >= max ? number(max) : plain(v);
+        }
+
         /** The value after this one, for on/off and choice buttons (empty comes first where it is allowed). */
         public String next(String value) {
+            return next(value, 1);
+        }
+
+        /** Like {@link #next(String)}, any number of values further or back (0.6.0). */
+        public String next(String value, int steps) {
             List<String> all = new ArrayList<>();
             if (emptyKey != null) {
                 all.add("");
             }
             all.addAll(kind == Kind.ON_OFF ? Arrays.asList("true", "false") : choices);
             String now = check(value);
-            return all.get((all.indexOf(now == null ? "" : now) + 1) % all.size());
+            return all.get(Math.floorMod(all.indexOf(now == null ? "" : now) + steps, all.size()));
         }
 
         /** BUTTON rows: the language key of the text on the button. */
@@ -572,6 +634,10 @@ public final class SettingsForm {
         }
         k = k.replace('_', ' ').replaceAll("([a-z0-9])([A-Z])", "$1 $2").toLowerCase(Locale.ROOT).trim();
         return k.isEmpty() ? key : Character.toUpperCase(k.charAt(0)) + k.substring(1);
+    }
+
+    private static String plain(BigDecimal n) {
+        return n.signum() == 0 ? "0" : n.stripTrailingZeros().toPlainString();
     }
 
     private static String number(double d) {

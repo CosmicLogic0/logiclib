@@ -247,8 +247,26 @@ public final class ScreenSelfTest {
                 check(s.use("hud.scale", "1.50") && f.changed() == 0, "back on its default");
                 s.toggleChanged();
                 break;
-            default:
+            case 24:
                 check(s.page() == 1 && config.get().hud.scale == 1.5, "the normal pages are back and nothing was saved");
+                s.go(0);
+                break;
+            case 25:
+                check(s.slide("range", 1) && f.get("range").equals("64") && s.slide("range", 0) && f.get("range").equals("1"), "the slider goes from 1 to 64: " + f.get("range"));
+                check(s.slide("range", 0.5) && f.get("range").equals("33"), "the middle of the slider: " + f.get("range"));
+                check(s.wheelOver("range", 1) && f.get("range").equals("34") && s.wheelOver("range", -1) && f.get("range").equals("33"), "the wheel over a slider: " + f.get("range"));
+                check(s.slide("limited", 1) && s.wheelOver("limited", 1) && f.get("limited").equals("10"), "the wheel stops at the limit: " + f.get("limited"));
+                check(s.wheelOver("style", -1) && f.get("style").equals("THICK_LINES") && s.wheelOver("style", 1) && f.get("style").equals("DOTS"), "the wheel over a choice");
+                check(!s.wheelOver("name", 1) && f.get("name").equals("chest"), "the wheel leaves text alone");
+                check(s.wheelOver("volume", 1) && f.get("volume").equals("0.6") && !s.slide("volume", 1), "a number without limits has a box, and the wheel changes it: " + f.get("volume"));
+                s.pressTyping("range");
+                break;
+            case 26:
+                check(!s.slide("range", 1) && s.use("range", "12") && f.get("range").equals("12"), "the # button switches to typing");
+                s.pressTyping("range");
+                break;
+            default:
+                check(s.slide("range", 0) && config.get().range == 16, "and back to the slider; nothing was saved");
                 done = true;
         }
     }
@@ -337,6 +355,14 @@ public final class ScreenSelfTest {
                 && f.find("deep", row -> "", row -> row == w ? "Deeper" : "").equals(Collections.singletonList(w)), "the search");
         check(w.limits()[0].equals("1") && w.limits()[1].equals("10") && c.limits() == null
                 && SettingsForm.number("x", 0, Double.NEGATIVE_INFINITY, 5, false).limits() == null, "limits");
+        check(n.step() == 0.1 && w.step() == 1 && SettingsForm.number("x", 1, 0.25, 4, false).step() == 0.01
+                && SettingsForm.number("x", 1, 0, 50, false).step() == 0.5, "steps: " + n.step());
+        check(n.nudge("1.5", 3).equals("1.8") && n.nudge("0.05", -1).equals("0") && n.nudge("x", 1).equals("1.6") && w.nudge("9", 5).equals("10"), "steps up and down");
+        check(n.at(0.333).equals("3.3") && n.at(2).equals("10") && n.at(-1).equals("0") && n.position("2.5") == 0.25 && n.position("x") == 0, "places on the slider");
+        SettingsForm.Row five = SettingsForm.number("x", 10, 3, 20, true).step(5);
+        check(five.at(0.3).equals("8") && five.at(1).equals("20") && five.nudge("18", 1).equals("20"), "a step of 5");
+        check(n.slides() && w.slides() && !c.slides() && !SettingsForm.number("x", 0, 0, 5000, true).slides()
+                && SettingsForm.number("x", 0, 0, 5000, true).step(10).slides(), "which numbers slide");
         f.reset();
         check(f.changed() == 0 && pressed[0] == 1 && f.get("w").equals("5") && f.get("c").equals("#112233") && f.get("o").isEmpty(), "reset");
     }

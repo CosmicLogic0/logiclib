@@ -1,5 +1,12 @@
 # LogicLib changelog
 
+## 0.6.0
+**New**
+- Sliders for numbers. Every number that has a lowest and highest value is now a slider in the settings screens. The # button next to it switches to typing an exact number, and back.
+- The mouse wheel changes settings. Point at a number and scroll to go up or down one step; it works on choices and on/off buttons too. Scroll over the page's name to turn the page.
+- Numbers never go past their limits with the slider or the wheel, and numbers with decimals move in handy steps like 0.1 or 0.5.
+- For mod makers: this works by itself for every number with limits. `SettingsForm.number(...).step(5)` sets how far one step goes, and `nudge`, `at` and `position` are there for your own sliders.
+
 ## 0.5.0
 **New**
 - A search box in the settings screens. Press Search (or Ctrl+F), type part of a name, and settings from every page show up in one list. It also looks through descriptions, page names and choices, and you can change a setting right where you found it.
