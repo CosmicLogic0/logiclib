@@ -55,7 +55,7 @@ jobs:
           mkdir -p server/mods && cd server
           if [ "${{ matrix.loader }}" = "forge" ]; then
             curl -fsSL -o installer.jar "https://maven.minecraftforge.net/net/minecraftforge/forge/${FORGE}/forge-${FORGE}-installer.jar"
-            java -jar installer.jar --installServer . > install.log 2>&1 || (tail -50 install.log; exit 1)
+            for t in 1 2 3 4; do java -jar installer.jar --installServer . > install.log 2>&1 && break; echo "::warning::a download failed (try $t)"; sleep 45; [ $t = 4 ] && false; done || (tail -50 install.log; exit 1)
           else
             curl -fsSL -o installer.jar "https://maven.neoforged.net/releases/net/neoforged/neoforge/${NEOFORGE}/neoforge-${NEOFORGE}-installer.jar"
             java -jar installer.jar --install-server . > install.log 2>&1 || (tail -50 install.log; exit 1)
