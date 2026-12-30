@@ -59,7 +59,7 @@ def copy(src, *dst):
 
 
 P = 'com/cosmiclogic/logiclib/'
-for f in ('LogicConfig', 'ConfigSelfTest', 'SettingsForm', 'LogicColor', 'ConfigWatcher', 'HudSpot', 'Presets', 'PresetPage'):
+for f in ('LogicConfig', 'ConfigSelfTest', 'SettingsForm', 'LogicColor', 'ConfigWatcher', 'HudSpot', 'Presets', 'PresetPage', 'SettingsText'):
     copy(f'ports/src/common/{P}config/{f}.java', f'common/src/main/java/{P}config/{f}.java', f'ports/forge-1.12.2/src/main/java/{P}config/{f}.java')
 for f in ('ConfigScreens', 'LogicConfigScreen', 'LogicColorScreen', 'LogicHudScreen', 'LogicPresetScreen', 'LogicDraw', 'ScreenSelfTest'):
     copy(f'ports/src/common/{P}client/{f}.java', f'common/src/main/java/{P}client/{f}.java')

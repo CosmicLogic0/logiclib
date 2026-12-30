@@ -24,6 +24,9 @@ import java.util.function.Consumer;
  * LogicPresetScreen.open(parent, "My mod", form);
  * }</pre>
  *
+ * Copy puts the selected preset (or the settings as they are now) on the clipboard as a short text, and Paste reads one
+ * back (0.11.0).
+ *
  * Using a preset fills in the form; call {@code form.save()} when the player saves.
  */
 public class LogicPresetScreen extends GuiScreen {
@@ -107,8 +110,10 @@ public class LogicPresetScreen extends GuiScreen {
         add(x + 130, height - 50, 60, 20, LogicConfigScreen.text("logiclib.preset.save", "Save as"), this::pressSave);
         add(x + 191, height - 50, 60, 20, LogicConfigScreen.text("logiclib.preset.rename", "Rename"), this::pressRename);
         add(x + 252, height - 50, 60, 20, LogicConfigScreen.text("logiclib.preset.delete", "Delete"), this::pressDelete);
-        add(x, height - 26, 154, 20, LogicConfigScreen.text("logiclib.preset.use", "Use this preset"), this::pressUse);
-        add(x + 158, height - 26, 154, 20, LogicConfigScreen.text("gui.back", "Back"), this::onClose);
+        add(x, height - 26, 116, 20, LogicConfigScreen.text("logiclib.preset.use", "Use this preset"), this::pressUse);
+        add(x + 120, height - 26, 60, 20, LogicConfigScreen.text("logiclib.preset.copy", "Copy"), this::pressCopy);
+        add(x + 184, height - 26, 60, 20, LogicConfigScreen.text("logiclib.preset.paste", "Paste"), this::pressPaste);
+        add(x + 248, height - 26, 64, 20, LogicConfigScreen.text("gui.back", "Back"), this::onClose);
     }
 
     private String fit(String s, int max) {
@@ -149,6 +154,20 @@ public class LogicPresetScreen extends GuiScreen {
 
     public void pressDelete() {
         again(page.delete() ? null : typed);
+    }
+
+    /** The selected preset, or the settings as they are now, on the clipboard as text (0.11.0). */
+    public void pressCopy() {
+        String text = page.copy();
+        if (text != null) {
+            LogicConfigScreen.copy(text);
+        }
+        again(typed);
+    }
+
+    /** Settings from the clipboard: shows what they would change (0.11.0). */
+    public void pressPaste() {
+        again(page.paste(LogicConfigScreen.pasted()) ? null : typed);
     }
 
     /** Fills in the preset and goes back to the settings. */

@@ -63,6 +63,9 @@ import java.util.function.Function;
  *
  * <p>Since 0.10.0 a Presets button saves all settings under a name and brings them back ({@link LogicPresetScreen}); a mod
  * adds its own with {@link SettingsForm#preset}, or leaves the button out with {@link SettingsForm#withoutPresets}.
+ *
+ * <p>Since 0.11.0 all settings can be copied as a short text and pasted again (Copy and Paste next to the presets, or
+ * Ctrl+Shift+C and Ctrl+Shift+V); {@link SettingsForm.Row#keepPrivate} leaves a setting out of it.
  */
 public class LogicConfigScreen extends Screen {
 
@@ -185,6 +188,11 @@ public class LogicConfigScreen extends Screen {
     /** What the screen says at the bottom after Save or Reset, or null. */
     public String message() {
         return message;
+    }
+
+    /** True if {@link #message} says that something is wrong. */
+    public boolean messageIsProblem() {
+        return messageIsProblem;
     }
 
     /** What is typed in the search box, or null when it isn't open. */
@@ -363,9 +371,19 @@ public class LogicConfigScreen extends Screen {
         boolean f = key == com.mojang.blaze3d.platform.InputConstants.KEY_F;
         boolean z = key == com.mojang.blaze3d.platform.InputConstants.KEY_Z;
         boolean y = key == com.mojang.blaze3d.platform.InputConstants.KEY_Y;
+        boolean c = key == com.mojang.blaze3d.platform.InputConstants.KEY_C;
+        boolean v = key == com.mojang.blaze3d.platform.InputConstants.KEY_V;
         //#else
-        boolean f = key == 70, z = key == 90, y = key == 89;
+        boolean f = key == 70, z = key == 90, y = key == 89, c = key == 67, v = key == 86;
         //#endif
+        if (ctrl && shift && (c || v) && form.presets() != null) {
+            if (c) {
+                pressCopy();
+            } else {
+                pressPaste();
+            }
+            return true;
+        }
         if (ctrl && (z || y)) {
             if (y || shift) {
                 pressRedo();
@@ -600,8 +618,52 @@ public class LogicConfigScreen extends Screen {
     /** Opens the presets (0.10.0). */
     public void pressPresets() {
         if (form.presets() != null) {
-            open(Minecraft.getInstance(), new LogicPresetScreen(title.getString(), new PresetPage(form, LogicConfigScreen::text,
-                    row -> row.key.indexOf('.') >= 0 ? pageName(row) + ": " + label(row) : label(row), this::plainText), null, said -> show(page, said, false)));
+            openPresets(presetPage());
+        }
+    }
+
+    private void openPresets(PresetPage presets) {
+        open(Minecraft.getInstance(), new LogicPresetScreen(title.getString(), presets, null, said -> show(page, said, false)));
+    }
+
+    static void copy(String text) {
+        Minecraft.getInstance().keyboardHandler.setClipboard(text);
+    }
+
+    static String pasted() {
+        return Minecraft.getInstance().keyboardHandler.getClipboard();
+    }
+
+    private PresetPage presetPage() {
+        return new PresetPage(form, LogicConfigScreen::text,
+                row -> row.key.indexOf('.') >= 0 ? pageName(row) + ": " + label(row) : label(row), this::plainText);
+    }
+
+    /** Ctrl+Shift+C: all settings on the clipboard as a short text (0.11.0). */
+    public void pressCopy() {
+        if (form.presets() == null) {
+            return;
+        }
+        PresetPage presets = presetPage();
+        String text = presets.copy();
+        if (text != null) {
+            copy(text);
+        }
+        message = presets.message();
+        messageIsProblem = presets.isProblem();
+    }
+
+    /** Ctrl+Shift+V: settings from the clipboard, with what they would change (0.11.0). */
+    public void pressPaste() {
+        if (form.presets() == null) {
+            return;
+        }
+        PresetPage presets = presetPage();
+        if (presets.paste(pasted())) {
+            openPresets(presets);
+        } else {
+            message = presets.message();
+            messageIsProblem = true;
         }
     }
 

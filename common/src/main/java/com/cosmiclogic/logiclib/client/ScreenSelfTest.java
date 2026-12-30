@@ -7,6 +7,7 @@ import com.cosmiclogic.logiclib.config.LogicConfig;
 import com.cosmiclogic.logiclib.config.PresetPage;
 import com.cosmiclogic.logiclib.config.Presets;
 import com.cosmiclogic.logiclib.config.SettingsForm;
+import com.cosmiclogic.logiclib.config.SettingsText;
 import com.cosmiclogic.logiclib.platform.Services;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
@@ -384,6 +385,21 @@ public final class ScreenSelfTest {
                 break;
             case 53:
                 check(f.get("range").equals("1") && f.get("name").equals("x"), "Back changes nothing");
+                s.pressCopy();
+                check(!s.messageIsProblem() && LogicConfigScreen.pasted().contains("range = 1\n") && LogicConfigScreen.pasted().contains("name = x")
+                        && LogicConfigScreen.pasted().startsWith("[logiclib settings, the rest is default]"), "the settings are on the clipboard: " + LogicConfigScreen.pasted());
+                LogicConfigScreen.copy("have a look:\n```\n[logiclib settings, the rest is default]\nrange = 9\nhud.scale = 2\n```");
+                s.pressPaste();
+                break;
+            case 55:   // 54 is in presetSteps
+                check(f.get("range").equals("9") && f.get("name").equals("chest") && f.get("hud.scale").equals("2") && config.get().range != 9, "pasted settings are filled in, not saved");
+                s.pressUndo();
+                break;
+            case 56:
+                check(f.get("range").equals("1") && f.get("name").equals("x"), "pasting is one step to undo");
+                LogicConfigScreen.copy("nothing of use");
+                s.pressPaste();
+                check(LogicConfigScreen.current(mc) == s && s.message() != null, "no settings on the clipboard: " + s.message());
                 done = true;
                 break;
             default:
@@ -479,6 +495,10 @@ public final class ScreenSelfTest {
                 }
                 check(rows.size() == 1 && first.kind == Presets.Kind.LAST, "deleted: " + page.message());
                 p.onClose();
+                break;
+            case 54:
+                check(first != null && first.kind == Presets.Kind.PASTED && page.selected() == first && page.about(9).size() >= 5, "what the pasted settings change: " + page.about(9));
+                p.pressUse();
                 break;
             default:
                 throw new IllegalStateException("presets in step " + step);
@@ -581,6 +601,7 @@ public final class ScreenSelfTest {
         undoChecks();
         hudChecks();
         presetChecks();
+        textChecks();
         f.reset();
         check(f.changed() == 0 && pressed[0] == 1 && f.get("w").equals("5") && f.get("c").equals("#112233") && f.get("o").isEmpty(), "reset");
     }
@@ -675,6 +696,54 @@ public final class ScreenSelfTest {
             Files.deleteIfExists(all.folder().resolve("broken.json"));
             Files.deleteIfExists(all.folder().resolve("empty.json"));
             Files.delete(all.folder());   // fails if anything is left
+            Files.delete(dir);
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Settings as text and back (0.11.0). */
+    private static void textChecks() {
+        java.nio.file.Path dir = config.getFile().resolveSibling("logiclib-selftest-pasted");
+        SettingsForm f = new SettingsForm("mymod").page("p", SettingsForm.number("range", 16, 1, 64, true), SettingsForm.onOff("hud.on", true),
+                SettingsForm.text("note", "a"), SettingsForm.text("token", "secret").keepPrivate(), SettingsForm.choice("look", "dots", "dots", "lines"),
+                SettingsForm.button("go", form -> "options.on", form -> { })).presetsIn(dir);
+        String head = "[mymod settings, the rest is default]";
+        check(f.copy().equals(head), "nothing changed, nothing written: " + f.copy());
+        f.set("range", "48.0").set("note", " a = \"b\"\n\\n: ").set("token", "hidden").set("look", "LINES");
+        String text = f.copy();
+        check(text.equals(head + "\nrange = 48\nnote = \" a = \"b\"\\n\\\\n: \"\nlook = lines") && !text.contains("hidden"), "only changed settings, and no private ones: " + text);
+        SettingsText.Read r = SettingsText.read(f, "Try mine:\r\nrange = 3\r\n> ```\r\n> " + text.replace("\n", "\r\n> ") + "\r\n> ```");
+        check("mymod".equals(r.mod) && f.changesTo(r.values).isEmpty() && f.leftOut(r.values) == 0 && r.values.size() == 4 && !r.values.containsKey("token"), "the same comes back from a chat: " + r.values);
+        f.reset();
+        check(f.fill(r.values).size() == 3 && f.get("note").equals(" a = \"b\"\n\\n: ") && f.get("token").equals("secret"), "filled in: " + f.get("note"));
+        check(f.fill(SettingsText.read(f, head).values).size() == 3 && f.changed() == 0, "an empty list means all defaults");
+        r = SettingsText.read(f, "[Other settings, the rest is default]\nrange = 5");
+        check("Other".equals(r.mod) && r.values.isEmpty(), "settings of another mod");
+        r = SettingsText.read(f, "[other settings]\nrange = 5\n[MyMod settings]\nRANGE: 6\nnew.thing = 1\nlook = squares\ntoken = x");
+        check(r.values.size() == 3 && f.fill(r.values).size() == 1 && f.get("range").equals("6") && f.leftOut(r.values) == 2 && f.get("token").equals("secret"), "two mods in one text: " + r.values);
+        r = SettingsText.read(f, "my file: {\"range\": 20, \"hud\": {\"on\": false}, \"list\": [1], \"note\": \"x\"} ok?");
+        check(r.mod == null && r.values.size() == 3 && f.fill(r.values).size() == 3 && f.get("hud.on").equals("false"), "a config file: " + r.values);
+        r = SettingsText.read(f, "{\"name\": \"n\", \"mod\": \"other\", \"time\": 1, \"settings\": {\"range\": 20}}");
+        check("other".equals(r.mod) && r.values.isEmpty() && SettingsText.read(f, "{\"mod\": \"mymod\", \"settings\": {\"range\": 21}}").values.toString().equals("{range=21}"), "a preset file");
+        for (String nothing : new String[]{null, "", "hello", "{", "{}", "a = b", "http://x.y", "[mymod settings]", "}{", "{\"a\": {\"b\": 1}}"}) {
+            check(SettingsText.read(f, nothing).values.isEmpty(), "nothing in it: " + nothing);
+        }
+        try {
+            f.remember();
+            PresetPage page = new PresetPage(f, (key, t, args) -> t, row -> row.key, (row, v) -> v);
+            check(!page.paste("range") && page.isProblem() && !page.paste("[stash_radar settings]\nrange = 1") && page.message().contains("Stash radar"), "not for this mod: " + page.message());
+            check(page.paste("range = 33\nzoom = 2") && page.selected().kind == Presets.Kind.PASTED && page.about(9).get(3).startsWith("1 left out"), "pasted: " + page.about(9));
+            check(page.save("From a friend") && page.selected().values.get("range").equals("33") && page.selected().values.size() == 5 && page.rows().size() == 1 && f.get("range").equals("20"), "saved as a preset right away: " + page.message());
+            check(page.copy().contains("range = 33") && !page.copy().contains("secret") && page.message() != null, "a preset can be copied: " + page.copy());
+            check(page.paste(page.copy()) && page.about(9).contains("range: 20 > 33") && !page.rename("x") && page.delete() && page.rows().size() == 1, "the pasted one can be taken away: " + page.message());
+            page.select(null);
+            f.set("range", "x");
+            check(page.copy() == null && page.isProblem() && f.copy() == null, "a bad value isn't copied");
+            for (Presets.Preset p : f.presets().list()) {
+                f.presets().delete(p);
+            }
+            Files.delete(f.presets().folder());
             Files.delete(dir);
         } catch (java.io.IOException e) {
             throw new IllegalStateException(e);

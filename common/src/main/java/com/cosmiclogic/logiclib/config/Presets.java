@@ -31,7 +31,7 @@ import java.util.Set;
  */
 public final class Presets {
 
-    public enum Kind { MOD, OWN, LAST }
+    public enum Kind { MOD, OWN, LAST, PASTED }
 
     /** The longest name. */
     public static final int NAME = 32;
@@ -150,12 +150,17 @@ public final class Presets {
 
     /** Saves the settings as they are in the form under this name; one with the same name is replaced. False if that didn't work. */
     public boolean save(String name) {
+        return form.firstProblem() == null && save(name, form.clean());
+    }
+
+    /** Saves these values under this name (0.11.0). */
+    public boolean save(String name, Map<String, String> values) {
         String n = clean(name);
-        if (n.isEmpty() || form.firstProblem() != null) {
+        if (n.isEmpty()) {
             return false;
         }
         Preset old = find(n);
-        return write(old != null ? old.file : free(n), n, form.clean());
+        return write(old != null ? old.file : free(n), n, values);
     }
 
     /** Gives one of the player's presets another name. False if that name is taken or empty. */
@@ -169,7 +174,7 @@ public final class Presets {
     }
 
     public boolean delete(Preset p) {
-        if (p.kind == Kind.MOD) {
+        if (p.file == null) {
             return false;
         }
         try {

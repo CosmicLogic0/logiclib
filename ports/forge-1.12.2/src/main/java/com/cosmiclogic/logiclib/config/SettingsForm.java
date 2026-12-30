@@ -53,6 +53,7 @@ public final class SettingsForm {
         final boolean whole;
         private double step;
         private String emptyKey;
+        private boolean hidden;
         private Function<SettingsForm, String> press, buttonText;
 
         private Row(String key, Kind kind, String def, List<String> choices, double min, double max, boolean whole) {
@@ -69,6 +70,16 @@ public final class SettingsForm {
         public Row orEmpty(String textKey) {
             emptyKey = textKey;
             return this;
+        }
+
+        /** Never copied as text and never pasted (0.11.0): a password, a token, a path on this computer. */
+        public Row keepPrivate() {
+            hidden = true;
+            return this;
+        }
+
+        public boolean isPrivate() {
+            return hidden || kind == Kind.BUTTON;
         }
 
         /** The language key for an empty value, or null if this setting can't be empty. */
@@ -327,6 +338,11 @@ public final class SettingsForm {
 
     public List<Page> pages() {
         return Collections.unmodifiableList(pages);
+    }
+
+    /** Every row, buttons too. */
+    java.util.Collection<Row> rows() {
+        return rows.values();
     }
 
     public Row row(String key) {
@@ -667,6 +683,11 @@ public final class SettingsForm {
             this.from = from;
             this.to = to;
         }
+    }
+
+    /** All settings as they are on the screen now, as a short text to share (0.11.0). Null while a value isn't valid. */
+    public String copy() {
+        return firstProblem() != null ? null : SettingsText.write(this, clean());
     }
 
     private final List<Presets.Preset> modPresets = new ArrayList<>();

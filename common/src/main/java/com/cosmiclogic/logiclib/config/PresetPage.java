@@ -33,7 +33,7 @@ public final class PresetPage {
     private final Function<Row, String> label;
     private final BiFunction<Row, String, String> value;
     private List<Preset> all;
-    private Preset selected;
+    private Preset selected, pasted;
     private int page;
     private String message, asked;
     private boolean problem;
@@ -48,7 +48,14 @@ public final class PresetPage {
         this.texts = texts;
         this.label = label;
         this.value = value;
-        this.all = presets.list();
+        load();
+    }
+
+    private void load() {
+        all = presets.list();
+        if (pasted != null) {
+            all.add(0, pasted);
+        }
     }
 
     // ---- the list ----
@@ -82,7 +89,7 @@ public final class PresetPage {
 
     /** The name the player sees. */
     public String name(Preset p) {
-        return p.kind == Kind.OWN ? p.name : p.kind == Kind.LAST ? texts.get("logiclib.preset.last", "Before the last Save")
+        return p.kind == Kind.OWN ? p.name : p.kind == Kind.PASTED ? texts.get("logiclib.preset.pasted", "From the clipboard") : p.kind == Kind.LAST ? texts.get("logiclib.preset.last", "Before the last Save")
                 : texts.get("config." + form.modId() + ".preset." + p.name, SettingsForm.words(p.name));
     }
 
@@ -113,6 +120,7 @@ public final class PresetPage {
             return out;
         }
         out.add(selected.kind == Kind.MOD ? texts.get("logiclib.preset.of_mod", "Comes with the mod")
+                : selected.kind == Kind.PASTED ? texts.get("logiclib.preset.pasted_info", "What you pasted")
                 : selected.time <= 0 ? texts.get("logiclib.preset.own", "Your preset")
                 : when(selected.time));
         List<Change> changes = form.changesTo(selected.values);
@@ -189,6 +197,7 @@ public final class PresetPage {
             say(texts.get("logiclib.preset.no_name", "Type a name first."), true);
             return false;
         }
+        boolean paste = selected != null && selected == pasted;   // then the pasted settings are what gets saved
         Row bad = form.firstProblem();
         if (bad != null) {
             String what = label.apply(bad), v = form.get(bad.key);
@@ -196,10 +205,20 @@ public final class PresetPage {
             return false;
         }
         Preset old = presets.find(name);
-        if (old != null && !inUse(old) && !sure("save " + old.file, texts.get("logiclib.preset.replace", "Press again to replace " + old.name + ".", old.name))) {
+        if (old != null && (paste || !inUse(old)) && !sure("save " + old.file, texts.get("logiclib.preset.replace", "Press again to replace " + old.name + ".", old.name))) {
             return false;
         }
-        return done(presets.save(name), name, texts.get("logiclib.preset.saved", name + " is saved.", name));
+        java.util.Map<String, String> values = form.clean();
+        if (paste) {
+            for (Row r : form.rows()) {
+                String v = r.kind == SettingsForm.Kind.BUTTON || !pasted.values.containsKey(r.key) ? null : r.check(pasted.values.get(r.key));
+                if (v != null) {
+                    values.put(r.key, v);
+                }
+            }
+            pasted = null;
+        }
+        return done(presets.save(name, values), name, texts.get("logiclib.preset.saved", name + " is saved.", name));
     }
 
     /** Gives the selected preset the typed name. True if it worked. */
@@ -226,14 +245,48 @@ public final class PresetPage {
             return false;
         }
         String name = name(selected);
+        if (selected == pasted) {
+            pasted = null;
+            return done(true, null, texts.get("logiclib.preset.deleted", name + " is deleted.", name));
+        }
         if (!sure("delete " + selected.file, texts.get("logiclib.preset.delete_sure", "Press again to delete " + name + ".", name))) {
             return false;
         }
         return done(presets.delete(selected), null, texts.get("logiclib.preset.deleted", name + " is deleted.", name));
     }
 
+    /** The selected preset, or the settings as they are now, as a short text for the clipboard (0.11.0). Null if a value isn't valid. */
+    public String copy() {
+        Row bad = selected == null ? form.firstProblem() : null;
+        if (bad != null) {
+            String what = label.apply(bad), v = form.get(bad.key);
+            say(texts.get("logiclib.config.bad_value", what + ": \"" + v + "\" isn't " + bad.wanted(), what, v, bad.wanted()), true);
+            return null;
+        }
+        String text = SettingsText.write(form, selected == null ? form.clean() : selected.values);
+        say(selected == null ? texts.get("logiclib.preset.copied_now", "Your settings are copied. Paste them in a chat, or here in another game.")
+                : texts.get("logiclib.preset.copied", name(selected) + " is copied. Paste it in a chat, or here in another game.", name(selected)), false);
+        return text;
+    }
+
+    /** Puts settings from the clipboard in the list and selects them, so the player sees what they change (0.11.0). False if there are none. */
+    public boolean paste(String text) {
+        SettingsText.Read read = SettingsText.read(form, text);
+        if (read.values.isEmpty()) {
+            String other = read.mod == null || read.mod.equalsIgnoreCase(form.modId()) ? null : SettingsForm.words(read.mod);
+            say(other != null ? texts.get("logiclib.preset.other_mod", "Those are settings of another mod: " + other, other)
+                    : texts.get("logiclib.preset.nothing_pasted", "There are no settings of this mod on the clipboard."), true);
+            return false;
+        }
+        pasted = new Preset(Kind.PASTED, "pasted", 0, read.values, null);
+        load();
+        page = 0;
+        select(pasted);
+        return true;
+    }
+
     private boolean done(boolean ok, String select, String text) {
-        all = presets.list();
+        load();
         selected = select == null ? null : Collections.unmodifiableList(all).stream()
                 .filter(p -> p.kind == Kind.OWN && p.name.equalsIgnoreCase(select)).findFirst().orElse(null);
         go(selected == null ? Math.min(page, pages() - 1) : all.indexOf(selected) / ROWS);

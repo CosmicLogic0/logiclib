@@ -1,5 +1,13 @@
 # LogicLib changelog
 
+## 0.11.0
+**New**
+- Share your settings as text. Copy in the Presets screen (or Ctrl+Shift+C in any settings screen) puts all settings of that mod on the clipboard as a short text that fits in a chat message. Only what you changed is in it, and a friend who pastes it gets exactly your settings.
+- Paste settings with the Paste button or Ctrl+Shift+V. You see what they would change before anything happens. Then use them, or save them as a preset of your own. Using them is one step to undo, and nothing is saved until you press Save.
+- Copy a preset the same way: pick it, then press Copy.
+- Pasting is forgiving. It finds the settings in the middle of a chat message, takes a whole config file or preset file too, and tells you when the settings are for another mod. A value that doesn't fit its setting is left out, and the screen says how many were.
+- For mod makers: `keepPrivate()` on a setting keeps it out of copied text and out of anything pasted. Use it for passwords, tokens and paths. `form.copy()` and `SettingsText.read(...)` do the same from your own code.
+
 ## 0.10.0
 **New**
 - Presets. The settings screens of mods that use LogicLib's screen have a Presets button now. Save all settings of a mod under a name, like "Building" or "Mining", and bring them back with two clicks.

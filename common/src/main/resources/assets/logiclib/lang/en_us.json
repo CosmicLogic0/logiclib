@@ -73,5 +73,13 @@
   "logiclib.preset.rename": "Rename",
   "logiclib.preset.delete": "Delete",
   "logiclib.preset.use": "Use this preset",
-  "logiclib.preset.name": "Name"
+  "logiclib.preset.name": "Name",
+  "logiclib.preset.copy": "Copy",
+  "logiclib.preset.paste": "Paste",
+  "logiclib.preset.pasted": "From the clipboard",
+  "logiclib.preset.pasted_info": "What you pasted",
+  "logiclib.preset.copied_now": "Your settings are copied. Paste them in a chat, or here in another game.",
+  "logiclib.preset.copied": "%s is copied. Paste it in a chat, or here in another game.",
+  "logiclib.preset.other_mod": "Those are settings of another mod: %s",
+  "logiclib.preset.nothing_pasted": "There are no settings of this mod on the clipboard."
 }
