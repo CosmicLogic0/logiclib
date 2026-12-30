@@ -1,5 +1,15 @@
 # LogicLib changelog
 
+## 0.10.0
+**New**
+- Presets. The settings screens of mods that use LogicLib's screen have a Presets button now. Save all settings of a mod under a name, like "Building" or "Mining", and bring them back with two clicks.
+- See before you use one: pick a preset and the screen lists every setting it would change, with the value now and the value in the preset. A green mark shows the preset you're using.
+- A preset only fills in the settings. Nothing is saved until you press Save, and using one is a single step to undo.
+- What you had before your last Save is kept as a preset too, so you can go back even after the screen was closed.
+- Rename and delete your presets, or save over an old one. Replacing and deleting ask first.
+- Presets are small files in `config/logiclib-presets`, one folder per mod, so they are easy to back up or copy to another computer. One from an older or newer version of a mod still works: settings that don't exist are left out, and the screen says how many.
+- For mod makers: `SettingsForm.preset("simple", "hudEnabled", "false", ...)` adds presets that come with your mod. `form.presets()` lists, saves and deletes them, `LogicPresetScreen.open(...)` opens the list from your own screen, `fill(...)` and `changesTo(...)` set many values at once, and `withoutPresets()` leaves the button out.
+
 ## 0.9.0
 **New**
 - Drag a mod's HUD into place. In the settings screens of mods that use LogicLib's screen, a HUD's corner setting has a "..." button now. It hides the settings and lets you drag the HUD with the mouse, right over your game, instead of guessing numbers.

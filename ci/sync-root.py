@@ -59,9 +59,9 @@ def copy(src, *dst):
 
 
 P = 'com/cosmiclogic/logiclib/'
-for f in ('LogicConfig', 'ConfigSelfTest', 'SettingsForm', 'LogicColor', 'ConfigWatcher', 'HudSpot'):
+for f in ('LogicConfig', 'ConfigSelfTest', 'SettingsForm', 'LogicColor', 'ConfigWatcher', 'HudSpot', 'Presets', 'PresetPage'):
     copy(f'ports/src/common/{P}config/{f}.java', f'common/src/main/java/{P}config/{f}.java', f'ports/forge-1.12.2/src/main/java/{P}config/{f}.java')
-for f in ('ConfigScreens', 'LogicConfigScreen', 'LogicColorScreen', 'LogicHudScreen', 'LogicDraw', 'ScreenSelfTest'):
+for f in ('ConfigScreens', 'LogicConfigScreen', 'LogicColorScreen', 'LogicHudScreen', 'LogicPresetScreen', 'LogicDraw', 'ScreenSelfTest'):
     copy(f'ports/src/common/{P}client/{f}.java', f'common/src/main/java/{P}client/{f}.java')
 for loader, name in (('forge', 'Forge'), ('neoforge', 'NeoForge')):
     copy(f'ports/src/{loader}/{P}client/{name}ConfigScreens.java', f'{loader}/src/main/java/{P}client/{name}ConfigScreens.java')

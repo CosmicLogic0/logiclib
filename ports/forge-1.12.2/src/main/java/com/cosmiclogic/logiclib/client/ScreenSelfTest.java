@@ -4,6 +4,8 @@ import com.cosmiclogic.logiclib.LogicLib;
 import com.cosmiclogic.logiclib.config.HudSpot;
 import com.cosmiclogic.logiclib.config.LogicColor;
 import com.cosmiclogic.logiclib.config.LogicConfig;
+import com.cosmiclogic.logiclib.config.PresetPage;
+import com.cosmiclogic.logiclib.config.Presets;
 import com.cosmiclogic.logiclib.config.SettingsForm;
 import com.cosmiclogic.logiclib.platform.Services;
 import net.minecraft.client.Minecraft;
@@ -121,6 +123,10 @@ public final class ScreenSelfTest {
         GuiScreen now = LogicConfigScreen.current(mc);
         if (step >= 11 && step <= 13) {
             colorSteps(mc, now);
+            return;
+        }
+        if (now instanceof LogicPresetScreen) {
+            presetSteps((LogicPresetScreen) now);
             return;
         }
         if (now instanceof LogicHudScreen) {
@@ -355,6 +361,29 @@ public final class ScreenSelfTest {
                 break;
             case 40:   // 39 is in hudSteps
                 check(f.unsaved() == 0 && !f.canUndo() && f.get("hudOffsetY").equals("4"), "Cancel puts it back: " + f.get("hudOffsetY"));
+                LogicConfigScreen.open(mc, ConfigScreens.open(LogicLib.MOD_ID, base));
+                break;
+            case 41:
+                check(s.slide("range", 1) && s.use("name", "for big chests"), "two settings for a preset");
+                s.pressPresets();
+                break;
+            case 44:   // 42 and 43 are in presetSteps
+                check(f.get("range").equals("64") && f.unsaved() == 2 && config.get().range != 64, "saving a preset saves nothing else");
+                check(s.slide("range", 0) && s.use("name", "x"), "other settings now");
+                s.pressPresets();
+                break;
+            case 47:
+                check(f.get("range").equals("64") && f.get("name").equals("for big chests") && s.message() != null && s.message().contains("Big chests"),
+                        "the preset is filled in: " + s.message());
+                check(config.get().range != 64, "but not saved");
+                s.pressUndo();
+                break;
+            case 48:
+                check(f.get("range").equals("1") && f.get("name").equals("x"), "and it's one step to undo: " + f.get("range"));
+                s.pressPresets();
+                break;
+            case 53:
+                check(f.get("range").equals("1") && f.get("name").equals("x"), "Back changes nothing");
                 done = true;
                 break;
             default:
@@ -401,6 +430,61 @@ public final class ScreenSelfTest {
         step++;
     }
 
+
+    /** Presets (0.10.0): save one, use it, rename and delete it. */
+    private static void presetSteps(LogicPresetScreen p) {
+        if (p.frames() == 0) {
+            check(++waited < 600, "the presets were never drawn");
+            return;
+        }
+        waited = 0;
+        PresetPage page = p.page();
+        List<Presets.Preset> rows = page.rows();
+        Presets.Preset first = rows.isEmpty() ? null : rows.get(0);
+        switch (step) {
+            case 42:
+                check(rows.size() == 1 && first.kind == Presets.Kind.LAST && page.selected() == null, "what was there before the last Save is kept: " + rows.size());
+                p.type("Big chests");
+                p.pressSave();
+                break;
+            case 43:
+                check(rows.size() == 2 && page.selected() == first && first.name.equals("Big chests") && page.inUse(first) && !page.isProblem(), "saved as a preset: " + page.message());
+                check(page.about(9).size() == 2, "nothing to change");
+                p.onClose();
+                break;
+            case 45:
+                check(!page.inUse(first), "it isn't in use now");
+                p.pressRow(first);
+                break;
+            case 46:
+                check(page.about(9).size() == 4 && page.about(9).get(2).contains("1 > 64"), "what it changes: " + page.about(9));
+                p.pressUse();
+                break;
+            case 49:
+                p.pressRow(first);
+                break;
+            case 50:
+                p.type("Wide");
+                p.pressRename();
+                break;
+            case 51:
+                check(rows.size() == 2 && first.name.equals("Wide") && page.selected() == first, "it has another name: " + page.message());
+                p.pressDelete();
+                check(page.rows().size() == 2 && page.isProblem(), "Delete asks first: " + page.message());
+                break;
+            case 52:
+                if (rows.size() == 2) {
+                    p.pressDelete();
+                    return;
+                }
+                check(rows.size() == 1 && first.kind == Presets.Kind.LAST, "deleted: " + page.message());
+                p.onClose();
+                break;
+            default:
+                throw new IllegalStateException("presets in step " + step);
+        }
+        step++;
+    }
 
     private static String keys(LogicConfigScreen s) {
         StringBuilder sb = new StringBuilder();
@@ -496,6 +580,7 @@ public final class ScreenSelfTest {
                 && SettingsForm.number("x", 0, 0, 5000, true).step(10).slides(), "which numbers slide");
         undoChecks();
         hudChecks();
+        presetChecks();
         f.reset();
         check(f.changed() == 0 && pressed[0] == 1 && f.get("w").equals("5") && f.get("c").equals("#112233") && f.get("o").isEmpty(), "reset");
     }
@@ -526,6 +611,74 @@ public final class ScreenSelfTest {
         HudSpot far = f.hudSpot(f.hud(odd), false);
         far.move(100, 0, 400, 300, 40, 40, false);
         check(far.x == 50, "within the setting's limits: " + far.x);
+    }
+
+    /** Presets on disk and what the list of them does (0.10.0). */
+    private static void presetChecks() {
+        java.nio.file.Path dir = config.getFile().resolveSibling("logiclib-selftest-presets");
+        SettingsForm f = new SettingsForm("My Mod").page("p", SettingsForm.number("range", 16, 1, 64, true), SettingsForm.onOff("sound", true),
+                SettingsForm.color("color", "#FFAA00"), SettingsForm.text("text", "a"), SettingsForm.button("go", form -> "options.on", form -> { }))
+                .preset("quietMode", "sound", "false").presetsIn(dir);
+        f.remember();
+        Presets all = f.presets();
+        try {
+            for (Presets.Preset old : all.list()) {
+                all.delete(old);
+            }
+            PresetPage page = new PresetPage(f, (key, text, args) -> text, row -> row.key, (row, v) -> v);
+            check(page.rows().size() == 1 && page.name(page.rows().get(0)).equals("Quiet mode") && page.suggest().equals("Preset 1"), "a preset of the mod");
+            page.select(page.rows().get(0));
+            check(page.about(9).equals(Arrays.asList("Comes with the mod", "Changes 1 setting:", "sound: true > false")), "about it: " + page.about(9));
+            check(page.use().startsWith("Quiet mode") && f.get("sound").equals("false") && page.inUse(page.selected()) && !page.delete() && !page.rename("x"), "used, and it can't be deleted");
+            f.set("range", "40").set("color", "00ff00").set("text", "a \"b\" \u00e9");
+            check(page.save("  \u00a7cFar:  away/.. ") && page.selected().name.equals("Far: away/..") && Files.exists(all.folder().resolve("far-away.json"))
+                    && all.folder().equals(dir.resolve("my_mod")), "saved under any name: " + page.message());
+            f.reset();
+            check(f.changed() == 0 && !page.inUse(page.selected()) && page.about(9).size() == 6 && page.about(4).size() == 4 && page.about(4).get(3).equals("and 3 more"), "it changes four: " + page.about(4));
+            check(page.use() != null && f.get("range").equals("40") && f.get("color").equals("#00FF00") && f.get("text").equals("a \"b\" \u00e9") && f.undo().size() == 4, "used: " + f.get("text"));
+            check(!page.save("far: AWAY/..") && page.isProblem() && page.save("far: AWAY/..") && all.list().size() == 2 && page.inUse(page.selected()), "replacing asks first: " + page.message());
+            check(page.save("far away") && all.list().size() == 3 && Files.exists(all.folder().resolve("far-away-2.json")), "a name that would be the same file");
+            check(!page.rename("FAR: away/..") && !page.rename(" ") && page.rename("Con") && page.selected().name.equals("Con") && !page.save("\u00a7a"), "renaming: " + page.message());
+            check(page.save("CON.") && Files.exists(all.folder().resolve("preset-con.json")), "a name Windows doesn't allow");
+            f.set("range", "x");
+            check(!page.save("bad") && page.message().contains("range") && all.find("bad") == null, "a bad value isn't saved in a preset: " + page.message());
+            f.set("range", "50");
+            check(f.save() == null && all.list().get(all.list().size() - 1).kind == Presets.Kind.LAST
+                    && "16".equals(all.list().get(all.list().size() - 1).values.get("range")), "what was there before Save is kept");
+            check(f.save() == null && "16".equals(all.list().get(all.list().size() - 1).values.get("range")), "but not when nothing changed");
+            // a file from another version, and broken ones
+            Files.write(all.folder().resolve("old.json"), "{\"settings\": {\"range\": 7, \"sound\": true, \"color\": \"red\", \"gone\": 1, \"go\": \"x\", \"list\": [1]}}".getBytes(StandardCharsets.UTF_8));
+            Files.write(all.folder().resolve("broken.json"), "{\"settings\": ".getBytes(StandardCharsets.UTF_8));
+            Files.write(all.folder().resolve("empty.json"), "".getBytes(StandardCharsets.UTF_8));
+            Presets.Preset old = all.find("old");
+            check(old != null && f.leftOut(old.values) == 3 && f.fill(old.values).size() == 1 && f.get("range").equals("7") && f.get("color").equals("#FFAA00"), "only what this version knows is used");
+            check(all.find("broken") == null && all.find("empty") == null && all.list().size() == 6, "broken files don't hide the others: " + all.list().size());
+            for (int i = 0; i < 9; i++) {
+                all.save("many " + i);
+            }
+            page = new PresetPage(f, (key, text, args) -> text, row -> row.key, (row, v) -> v);
+            page.go(-1);
+            check(page.pages() == 3 && page.page() == 2 && page.rows().size() == 1, "pages: " + page.pages() + " " + page.rows().size());
+            page.select(all.find("old"));
+            check(!page.delete() && page.delete() && all.find("old") == null && page.selected() == null, "deleting asks first");
+            check(new SettingsForm("x").page("p", SettingsForm.onOff("a", true)).withoutPresets().presetsIn(dir).presets() == null, "a mod can leave them out");
+            boolean refused = false;
+            try {
+                f.preset("wrong", "range", "900");
+            } catch (IllegalArgumentException e) {
+                refused = true;
+            }
+            check(refused, "a preset of the mod with a bad value is noticed right away");
+            for (Presets.Preset p : all.list()) {
+                all.delete(p);
+            }
+            Files.deleteIfExists(all.folder().resolve("broken.json"));
+            Files.deleteIfExists(all.folder().resolve("empty.json"));
+            Files.delete(all.folder());   // fails if anything is left
+            Files.delete(dir);
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** Undo, redo and what isn't saved yet (0.7.0). */

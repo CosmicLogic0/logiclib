@@ -2,6 +2,7 @@ package com.cosmiclogic.logiclib.client;
 
 import com.cosmiclogic.logiclib.config.HudSpot;
 import com.cosmiclogic.logiclib.config.LogicConfig;
+import com.cosmiclogic.logiclib.config.PresetPage;
 import com.cosmiclogic.logiclib.config.SettingsForm;
 import com.cosmiclogic.logiclib.config.SettingsForm.Kind;
 import com.cosmiclogic.logiclib.config.SettingsForm.Page;
@@ -51,6 +52,9 @@ import java.util.function.Function;
  *
  * <p>Since 0.9.0 a HUD's corner has a "..." button to drag it into place ({@link LogicHudScreen}); the settings are found by
  * their names, or named with {@link SettingsForm#hud}. {@link #hud} says what the HUD looks like.
+ *
+ * <p>Since 0.10.0 a Presets button saves all settings under a name and brings them back ({@link LogicPresetScreen}); a mod
+ * adds its own with {@link SettingsForm#preset}, or leaves the button out with {@link SettingsForm#withoutPresets}.
  */
 public class LogicConfigScreen extends GuiScreen {
 
@@ -87,6 +91,7 @@ public class LogicConfigScreen extends GuiScreen {
     }
 
     public static LogicConfigScreen create(GuiScreen parent, SettingsForm form) {
+        form.presetsIn(LogicPresetScreen.folder());
         form.catchUp();
         form.remember();
         LogicConfigScreen screen = new LogicConfigScreen(parent, form, null, 0, null, false, 0);
@@ -261,6 +266,9 @@ public class LogicConfigScreen extends GuiScreen {
                 search.setText(query);
                 search.setFocused(true);
             }
+        }
+        if (form.presets() != null) {
+            add(width - 66, 1, 62, 16, text("logiclib.preset.button", "Presets"), this::pressPresets);
         }
         int bw = Math.min(100, (width - 104) / 3), bx = (width - bw * 3 - 88) / 2;
         String reset = text("logiclib.config.reset", "Reset to defaults");
@@ -618,6 +626,20 @@ public class LogicConfigScreen extends GuiScreen {
         }
     }
 
+    /** Opens the presets (0.10.0). */
+    public void pressPresets() {
+        if (form.presets() != null) {
+            open(Minecraft.getMinecraft(), new LogicPresetScreen(title(form), new PresetPage(form, LogicConfigScreen::text,
+                    row -> row.key.indexOf('.') >= 0 ? pageName(row) + ": " + label(row) : label(row), this::plainText), null, said -> show(page, said, false)));
+        }
+    }
+
+    /** A value for a list of changes: the words on its button, or what is in its box. */
+    private String plainText(Row row, String value) {
+        String v = row.check(value);
+        return v == null ? value : row.kind == Kind.ON_OFF || row.kind == Kind.CHOICE || v.isEmpty() && row.emptyKey() != null ? valueText(row, v) : v;
+    }
+
     /** Opens the color picker for a color; every color tried there shows in the preview. */
     private void pick(Row row) {
         String before = form.get(row.key), start = form.shown(row.key);
@@ -846,7 +868,7 @@ public class LogicConfigScreen extends GuiScreen {
             ((GuiTextField) o[1]).drawTextBox();
         }
         LogicDraw d = new LogicDraw();
-        d.centered(title(form), width / 2, 5, 0xFFFFFF);
+        d.centered(d.fit(title(form), width - 144), width / 2, 5, 0xFFFFFF);
         if (found != null) {
             if (query == null) {
                 d.centered(text("logiclib.config.only_changed", "Changed settings") + "  (" + (page + 1) + "/" + pageCount() + ")", width / 2, 23, 0xFFE08A);

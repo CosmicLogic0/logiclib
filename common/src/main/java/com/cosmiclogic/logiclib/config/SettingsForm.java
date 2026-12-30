@@ -634,16 +634,120 @@ public final class SettingsForm {
         if (bad != null) {
             return words(bad.key) + ": \"" + get(bad.key) + "\" isn't " + bad.wanted();
         }
-        Map<String, String> clean = new LinkedHashMap<>();
-        for (Map.Entry<String, String> e : values.entrySet()) {
-            clean.put(e.getKey(), rows.get(e.getKey()).check(e.getValue()));
-        }
+        Map<String, String> clean = clean(), before = unsaved() > 0 ? new LinkedHashMap<>(saved) : null;
         String problem = save.apply(clean);
         if (problem == null) {
+            if (before != null && presets != null) {
+                presets.keep(before);
+            }
             values.putAll(clean);
             remember();
         }
         return problem;
+    }
+
+    /** Every value cleaned up; only call it when there is no {@link #firstProblem()}. */
+    Map<String, String> clean() {
+        Map<String, String> clean = new LinkedHashMap<>();
+        for (Map.Entry<String, String> e : values.entrySet()) {
+            clean.put(e.getKey(), rows.get(e.getKey()).check(e.getValue()));
+        }
+        return clean;
+    }
+
+    // ---- many values at once, and presets (0.10.0) ----
+
+    /** One setting that would get another value. */
+    public static final class Change {
+        public final Row row;
+        public final String from, to;
+
+        Change(Row row, String from, String to) {
+            this.row = row;
+            this.from = from;
+            this.to = to;
+        }
+    }
+
+    private final List<Presets.Preset> modPresets = new ArrayList<>();
+    private Presets presets;
+    private boolean noPresets;
+
+    /** What {@link #fill} would change. Settings that aren't here, and values they don't accept, are left out. */
+    public List<Change> changesTo(Map<String, String> to) {
+        List<Change> out = new ArrayList<>();
+        for (Row r : rows.values()) {
+            String then = r.kind == Kind.BUTTON || !to.containsKey(r.key) ? null : r.check(to.get(r.key)), now = get(r.key);
+            if (then != null && !then.equals(r.check(now))) {
+                out.add(new Change(r, now, then));
+            }
+        }
+        return out;
+    }
+
+    /** How many of these can't be used: settings that aren't here, or values they don't accept. */
+    public int leftOut(Map<String, String> to) {
+        int n = 0;
+        for (Map.Entry<String, String> e : to.entrySet()) {
+            Row r = rows.get(e.getKey());
+            n += r == null || r.kind == Kind.BUTTON || r.check(e.getValue()) == null ? 1 : 0;
+        }
+        return n;
+    }
+
+    /** Fills in many values as one step to undo; everything else stays. Not written until {@link #save()}. Returns what changed. */
+    public List<Change> fill(Map<String, String> to) {
+        List<Change> changes = changesTo(to);
+        begin();
+        for (Change c : changes) {
+            change(c.row.key, c.to);
+        }
+        end();
+        return changes;
+    }
+
+    /**
+     * A preset that comes with the mod: {@code preset("simple", "hudEnabled", "false", "range", "16")}. Settings that aren't
+     * named stay as the player has them. Its name is the language key {@code config.<modid>.preset.<key>}.
+     */
+    public SettingsForm preset(String key, String... settings) {
+        Map<String, String> v = new LinkedHashMap<>();
+        for (int i = 0; i + 1 < settings.length; i += 2) {
+            Row r = rows.get(settings[i]);
+            if (r == null || r.kind == Kind.BUTTON || r.check(settings[i + 1]) == null) {
+                throw new IllegalArgumentException("preset " + key + ": no setting " + settings[i] + " that can be " + settings[i + 1]);
+            }
+            v.put(r.key, r.check(settings[i + 1]));
+        }
+        if (v.isEmpty() || settings.length % 2 != 0) {
+            throw new IllegalArgumentException("preset " + key + " needs pairs of a setting and its value");
+        }
+        modPresets.add(new Presets.Preset(Presets.Kind.MOD, key, 0, v, null));
+        return this;
+    }
+
+    List<Presets.Preset> modPresets() {
+        return modPresets;
+    }
+
+    /** No Presets button for this form. */
+    public SettingsForm withoutPresets() {
+        noPresets = true;
+        presets = null;
+        return this;
+    }
+
+    /** Where presets are kept; the settings screen sets this to {@code config/logiclib-presets} by itself. */
+    public SettingsForm presetsIn(java.nio.file.Path folder) {
+        if (!noPresets && presets == null && !values.isEmpty()) {
+            presets = new Presets(this, folder);
+        }
+        return this;
+    }
+
+    /** The presets of this form, or null if it has none. */
+    public Presets presets() {
+        return presets;
     }
 
     // ---- somebody edits the file while the screen is open (0.8.0) ----
