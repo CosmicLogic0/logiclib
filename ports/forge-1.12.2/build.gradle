@@ -22,7 +22,11 @@ minecraft {
     mcpMappingChannel.set('stable')
     mcpMappingVersion.set('39')
     username.set('Developer')
+    injectedTags.put('VERSION', project.mod_version.toString())
 }
+
+// The version in @Mod comes from gradle.properties, so the two can't differ.
+tasks.named('injectTags').configure { outputClassName.set('com.cosmiclogic.logiclib.Tags') }
 
 sourceSets.main.resources.srcDir layout.buildDirectory.dir('logo-res')
 tasks.register('llLogo', Sync) {
