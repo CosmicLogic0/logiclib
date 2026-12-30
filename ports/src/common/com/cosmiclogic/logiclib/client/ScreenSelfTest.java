@@ -189,6 +189,8 @@ public final class ScreenSelfTest {
             case 10:
                 check(s.use("range", "33"), "the range can be typed");
                 s.onClose();
+                check(LogicConfigScreen.current(mc) == s && s.message() != null && s.message().contains("1 change"), "Cancel asks first: " + s.message());
+                s.onClose();
                 check(LogicConfigScreen.current(mc) == base && config.get().range == 16, "Cancel changes nothing");
                 check(base.use("color", null), "a color has a button for the color picker");
                 previews = 0;
@@ -265,8 +267,39 @@ public final class ScreenSelfTest {
                 check(!s.slide("range", 1) && s.use("range", "12") && f.get("range").equals("12"), "the # button switches to typing");
                 s.pressTyping("range");
                 break;
-            default:
+            case 27:
                 check(s.slide("range", 0) && config.get().range == 16, "and back to the slider; nothing was saved");
+                f.remember();
+                check(f.unsaved() == 0 && s.saveText().equals("Save"), "nothing to save: " + s.saveText());
+                check(s.slide("range", 1) && s.use("sounds", null) && f.unsaved() == 2 && s.saveText().equals("Save (2)"), "two changes: " + s.saveText());
+                check(s.rightClick("range") && f.get("range").equals("16"), "a right-click puts one setting back: " + f.get("range"));
+                break;
+            case 28:
+                check(s.message() != null && !s.rightClick("range"), "and says so; it's on its default now");
+                s.pressUndo();
+                break;
+            case 29:
+                check(f.get("range").equals("64") && s.message() != null, "Undo: " + f.get("range"));
+                s.go(1);
+                break;
+            case 30:
+                s.pressUndo();
+                break;
+            case 31:
+                check(s.page() == 0 && f.get("sounds").equals("true") && f.unsaved() == 1, "Undo goes to the page of the setting: " + s.page());
+                s.pressRedo();
+                break;
+            case 32:
+                check(f.get("sounds").equals("false") && f.canRedo(), "Redo");
+                s.pressReset();
+                break;
+            case 33:
+                check(f.changed() == 0 && !f.canRedo(), "Reset to defaults after an undo");
+                s.pressUndo();
+                break;
+            default:
+                check(f.get("sounds").equals("false") && f.get("range").equals("64") && f.canRedo(), "Reset to defaults is one step to undo");
+                check(config.get().range == 16 && config.get().sounds, "nothing was saved");
                 done = true;
         }
     }
@@ -363,8 +396,46 @@ public final class ScreenSelfTest {
         check(five.at(0.3).equals("8") && five.at(1).equals("20") && five.nudge("18", 1).equals("20"), "a step of 5");
         check(n.slides() && w.slides() && !c.slides() && !SettingsForm.number("x", 0, 0, 5000, true).slides()
                 && SettingsForm.number("x", 0, 0, 5000, true).step(10).slides(), "which numbers slide");
+        undoChecks();
         f.reset();
         check(f.changed() == 0 && pressed[0] == 1 && f.get("w").equals("5") && f.get("c").equals("#112233") && f.get("o").isEmpty(), "reset");
+    }
+
+    /** Undo, redo and what isn't saved yet (0.7.0). */
+    private static void undoChecks() {
+        SettingsForm.Row a = SettingsForm.number("a", 1, 0, 100, true), b = SettingsForm.text("b", "x"), c = SettingsForm.onOff("c", false);
+        SettingsForm f = new SettingsForm("x").page("p", a, b, c);
+        f.set("a", "7").remember();
+        check(!f.canUndo() && f.unsaved() == 0 && f.undo().isEmpty() && f.redo().isEmpty() && f.saved("a").equals("7"), "a fresh form has nothing to undo");
+        f.set("a", "8").set("a", "80").set("b", "xy").set("a", "8");
+        check(f.unsaved() == 2 && f.unsaved("a") && !f.unsaved("c"), "two aren't saved: " + f.unsaved());
+        check(f.undo().equals(Collections.singletonList(a)) && f.get("a").equals("80"), "undo the last one: " + f.get("a"));
+        check(f.undo().equals(Collections.singletonList(b)) && f.undo().equals(Collections.singletonList(a)) && f.get("a").equals("7") && !f.canUndo(), "typing is one step: " + f.get("a"));
+        check(f.redo().equals(Collections.singletonList(a)) && f.get("a").equals("80") && f.canRedo(), "redo");
+        f.set("c", "true");
+        check(!f.canRedo() && f.set("c", "false").canUndo() && f.undo().equals(Collections.singletonList(a)), "a change that was taken back by hand is no step");
+        f.begin();
+        f.set("a", "1").set("b", "zz").set("a", "2");
+        f.end();
+        check(f.undo().size() == 2 && f.get("a").equals("7") && f.get("b").equals("x"), "one step for several settings");
+        f.begin();
+        f.set("a", "9").set("a", "7");
+        f.end();
+        check(!f.canUndo(), "trying and going back is no step");
+        check(f.reset("a") && !f.reset("a") && f.get("a").equals("1") && f.unsaved("a") && f.undo().size() == 1 && f.get("a").equals("7"), "one setting to its default");
+        f.set("a", "7.0");
+        check(!f.unsaved("a") && f.set("a", "x").unsaved("a"), "the same number written differently isn't a change");
+        f.set("a", "9");
+        check(f.save() == null && f.unsaved() == 0 && !f.canUndo() && f.saved("a").equals("9"), "after saving");
+        for (int i = 0; i < 300; i++) {
+            f.set(i % 2 == 0 ? "a" : "b", String.valueOf(i % 100));
+        }
+        int steps = 0;
+        while (f.canUndo()) {
+            f.undo();
+            steps++;
+        }
+        check(steps == 100 && f.asksBeforeClosing() && !f.askBeforeClosing(false).asksBeforeClosing(), "a hundred steps: " + steps);
     }
 
     private static void check(boolean ok, String what) {

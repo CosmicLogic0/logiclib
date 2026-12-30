@@ -342,8 +342,167 @@ public final class SettingsForm {
         if (!values.containsKey(key)) {
             throw new IllegalArgumentException("no setting called " + key);
         }
-        values.put(key, value == null ? "" : value);
+        change(key, value == null ? "" : value);
         return this;
+    }
+
+    // ---- undo and what isn't saved yet (0.7.0) ----
+
+    /** Changes that are undone together: what each setting was and what it became. */
+    private static final class Step {
+        final Map<String, String> before = new LinkedHashMap<>();
+        final Map<String, String> after = new LinkedHashMap<>();
+        long time;
+    }
+
+    /** How many steps can be undone. */
+    private static final int STEPS = 100;
+
+    private final List<Step> undo = new ArrayList<>();
+    private final List<Step> redo = new ArrayList<>();
+    private Map<String, String> saved = new LinkedHashMap<>();
+    /** The step that every change belongs to until {@link #end()}, or null. */
+    private Step open;
+    private int depth;
+    private boolean askFirst = true;
+
+    private void change(String key, String value) {
+        String old = values.put(key, value);
+        if (value.equals(old)) {
+            return;
+        }
+        redo.clear();
+        Step step = open;
+        if (step == null) {
+            // Typing a word or dragging a slider is one step, not one for every letter.
+            Step last = undo.isEmpty() ? null : undo.get(undo.size() - 1);
+            long now = System.currentTimeMillis();
+            step = last != null && last.after.size() == 1 && last.after.containsKey(key) && now - last.time < 1000 ? last : new Step();
+            step.time = now;
+            if (step != last) {
+                add(step);
+            }
+        }
+        if (!step.before.containsKey(key)) {
+            step.before.put(key, old == null ? "" : old);
+        }
+        step.after.put(key, value);
+        if (step != open && step.before.equals(step.after)) {
+            undo.remove(step);   // back where it was: nothing to undo
+        }
+    }
+
+    private void add(Step step) {
+        undo.add(step);
+        if (undo.size() > STEPS) {
+            undo.remove(0);
+        }
+    }
+
+    /** Everything changed until {@link #end()} is one step for {@link #undo()}. For buttons that change several settings. */
+    public void begin() {
+        if (depth++ == 0) {
+            open = new Step();
+        }
+    }
+
+    public void end() {
+        if (depth > 0 && --depth == 0) {
+            Step step = open;
+            open = null;
+            if (!step.before.equals(step.after)) {
+                add(step);
+            }
+        }
+    }
+
+    /** The values as they are now count as saved, and there's nothing to undo. The screen calls this when it is opened. */
+    public void remember() {
+        saved = new LinkedHashMap<>(values);
+        undo.clear();
+        redo.clear();
+        open = null;
+        depth = 0;
+    }
+
+    public boolean canUndo() {
+        return !undo.isEmpty();
+    }
+
+    public boolean canRedo() {
+        return !redo.isEmpty();
+    }
+
+    /** Takes back the last change. Returns the settings that are different now (nothing if there was nothing to undo). */
+    public List<Row> undo() {
+        return travel(undo, redo, true);
+    }
+
+    /** Does the last undone change again. */
+    public List<Row> redo() {
+        return travel(redo, undo, false);
+    }
+
+    private List<Row> travel(List<Step> from, List<Step> to, boolean back) {
+        List<Row> out = new ArrayList<>();
+        if (!from.isEmpty()) {
+            Step step = from.remove(from.size() - 1);
+            step.time = 0;   // the next change is a step of its own
+            to.add(step);
+            for (Map.Entry<String, String> e : (back ? step.before : step.after).entrySet()) {
+                if (!e.getValue().equals(values.put(e.getKey(), e.getValue()))) {
+                    out.add(rows.get(e.getKey()));
+                }
+            }
+        }
+        return out;
+    }
+
+    /** One setting back to its default (empty where that is allowed). False if it was there already. */
+    public boolean reset(String key) {
+        Row r = rows.get(key);
+        if (r == null || !changed(key)) {
+            return false;
+        }
+        begin();
+        change(key, r.start());
+        end();
+        return true;
+    }
+
+    /** What this setting was when the screen was opened or last saved. */
+    public String saved(String key) {
+        String v = saved.get(key);
+        return v == null ? get(key) : v;
+    }
+
+    /** True if this setting was changed and not saved yet. */
+    public boolean unsaved(String key) {
+        Row r = rows.get(key);
+        if (r == null || r.kind == Kind.BUTTON || get(key).equals(saved(key))) {
+            return false;
+        }
+        String now = r.check(get(key)), then = r.check(saved(key));
+        return now == null || !now.equals(then);
+    }
+
+    /** How many settings were changed and not saved yet. */
+    public int unsaved() {
+        int n = 0;
+        for (String key : rows.keySet()) {
+            n += unsaved(key) ? 1 : 0;
+        }
+        return n;
+    }
+
+    /** Cancel asks before it throws away changes, unless this is set to false. */
+    public SettingsForm askBeforeClosing(boolean ask) {
+        askFirst = ask;
+        return this;
+    }
+
+    public boolean asksBeforeClosing() {
+        return askFirst;
     }
 
     /** The value if it is valid, else the default. For previews, which must draw something while the player types. */
@@ -414,11 +573,13 @@ public final class SettingsForm {
 
     /** Every setting back to its default (empty where that is allowed). Not written until {@link #save()}. */
     public void reset() {
+        begin();
         for (Row r : rows.values()) {
             if (r.kind != Kind.BUTTON) {
-                values.put(r.key, r.start());
+                change(r.key, r.start());
             }
         }
+        end();
     }
 
     /** The first setting whose value isn't valid, or null if all are fine. */
@@ -444,6 +605,7 @@ public final class SettingsForm {
         String problem = save.apply(clean);
         if (problem == null) {
             values.putAll(clean);
+            remember();
         }
         return problem;
     }

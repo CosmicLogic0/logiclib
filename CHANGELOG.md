@@ -1,5 +1,17 @@
 # LogicLib changelog
 
+## 0.7.0
+**New**
+- Undo and Redo in every settings screen, with buttons and with Ctrl+Z and Ctrl+Y. Dragging a slider, typing a word, trying colors or pressing a theme button is one step each, and even "Reset to defaults" can be undone. If the setting is on another page, that page opens.
+- Put one setting back to its default: right-click it, or click its yellow mark.
+- See what isn't saved yet: the Save button shows how many settings you changed, and pointing at one shows the value it had before.
+- Cancel and Escape ask once before they throw away your changes. Press again to drop them.
+- For mod makers: `SettingsForm` has `undo()`, `redo()`, `reset(key)`, `unsaved()` and `saved(key)`. Put `begin()` and `end()` around changes that belong together, and use `askBeforeClosing(false)` if your screen shouldn't ask.
+
+**Improved**
+- Every text of the search box, the "Changed" list and the sliders' descriptions is in the language file now, so it can be translated.
+- "Reset to defaults" is shortened on small windows instead of running out of its button.
+
 ## 0.6.0
 **New**
 - Sliders for numbers. Every number that has a lowest and highest value is now a slider in the settings screens. The # button next to it switches to typing an exact number, and back.

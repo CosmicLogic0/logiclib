@@ -42,6 +42,9 @@ import java.util.function.Function;
  *
  * <p>Since 0.6.0 a number with limits is a slider (the # button switches to typing it) and the mouse wheel changes the
  * number, choice or on/off setting under the mouse; {@code SettingsForm.Row.step} sets how far one step goes.
+ *
+ * <p>Since 0.7.0 there are Undo and Redo buttons (Ctrl+Z, Ctrl+Y), a right-click puts one setting back to its default,
+ * Save shows how many settings aren't saved yet, and Cancel asks once before it drops them.
  */
 public class LogicConfigScreen extends GuiScreen {
 
@@ -78,6 +81,7 @@ public class LogicConfigScreen extends GuiScreen {
     }
 
     public static LogicConfigScreen create(GuiScreen parent, SettingsForm form) {
+        form.remember();
         return new LogicConfigScreen(parent, form, null, 0, null, false, 0);
     }
 
@@ -109,6 +113,9 @@ public class LogicConfigScreen extends GuiScreen {
     private String message;
     private boolean messageIsProblem;
     private int frames;
+    /** True after Cancel asked about changes that aren't saved. */
+    private boolean asked;
+    private Click undoButton, redoButton, saveButton;
     private GuiTextField search;
 
     private LogicConfigScreen(GuiScreen parent, SettingsForm form, Preview preview, int page, String query, boolean onlyChanged, int back) {
@@ -227,10 +234,25 @@ public class LogicConfigScreen extends GuiScreen {
                 search.setFocused(true);
             }
         }
-        int bw = Math.min(100, (width - 24) / 3);
-        add(width / 2 - bw * 3 / 2 - 4, height - 26, bw, 20, text("logiclib.config.reset", "Reset to defaults"), this::pressReset);
-        add(width / 2 - bw / 2, height - 26, bw, 20, text("logiclib.config.save", "Save"), this::pressSave);
-        add(width / 2 + bw / 2 + 4, height - 26, bw, 20, text("logiclib.config.cancel", "Cancel"), this::onClose);
+        int bw = Math.min(100, (width - 104) / 3), bx = (width - bw * 3 - 88) / 2;
+        String reset = text("logiclib.config.reset", "Reset to defaults");
+        if (fontRenderer.getStringWidth(reset) > bw - 6) {
+            reset = text("logiclib.config.reset_short", "Reset all");
+        }
+        undoButton = add(bx, height - 26, 36, 20, "", this::pressUndo);
+        redoButton = add(bx + 40, height - 26, 36, 20, "", this::pressRedo);
+        add(bx + 80, height - 26, bw, 20, reset, this::pressReset);
+        saveButton = add(bx + 84 + bw, height - 26, bw, 20, "", this::pressSave);
+        add(bx + 88 + bw * 2, height - 26, bw, 20, text("logiclib.config.cancel", "Cancel"), this::onClose);
+        labels();
+    }
+
+    /** The texts of the buttons that show what can be undone and saved; gray when there's nothing. */
+    private void labels() {
+        int n = form.unsaved();
+        undoButton.displayString = (form.canUndo() ? "" : "\u00a78") + text("logiclib.config.undo", "Undo");
+        redoButton.displayString = (form.canRedo() ? "" : "\u00a78") + text("logiclib.config.redo", "Redo");
+        saveButton.displayString = text("logiclib.config.save", "Save") + (n > 0 ? " (" + n + ")" : "");
     }
 
     /** A number between its limits (0.6.0): a button with a knob. */
@@ -325,6 +347,14 @@ public class LogicConfigScreen extends GuiScreen {
             toggleSearch();
             return;
         }
+        if (isCtrlKeyDown() && (key == Keyboard.KEY_Z || key == Keyboard.KEY_Y)) {
+            if (key == Keyboard.KEY_Y || isShiftKeyDown()) {
+                pressRedo();
+            } else {
+                pressUndo();
+            }
+            return;
+        }
         if (search != null && search.textboxKeyTyped(c, key)) {
             if (!search.getText().equals(query)) {
                 find(search.getText());
@@ -345,6 +375,9 @@ public class LogicConfigScreen extends GuiScreen {
 
     @Override
     protected void mouseClicked(int x, int y, int button) throws IOException {
+        if (resetAt(x, y, button)) {
+            return;
+        }
         super.mouseClicked(x, y, button);
         if (current(mc) != this) {
             return;   // the button opened another page
@@ -430,6 +463,14 @@ public class LogicConfigScreen extends GuiScreen {
         String more = limits == null ? "" : text("logiclib.config.limits", limits[0] + " to " + limits[1] + ". ", limits[0], limits[1]);
         String def = row.emptyKey() != null ? text(row.emptyKey(), "Default") : row.kind == Kind.ON_OFF || row.kind == Kind.CHOICE ? valueText(row, row.def) : row.def;
         more += text("logiclib.config.default", "Default: " + (def.isEmpty() ? "empty" : def), def);
+        if (form.unsaved(row.key)) {
+            String was = row.check(form.saved(row.key));
+            was = was == null ? form.saved(row.key) : row.kind == Kind.ON_OFF || row.kind == Kind.CHOICE || was.isEmpty() && row.emptyKey() != null ? valueText(row, was) : was;
+            more += text("logiclib.config.was", ". Saved: " + (was.isEmpty() ? "empty" : was), was);
+        }
+        if (form.changed(row.key)) {
+            more += text("logiclib.config.right_click", ". Right-click: default");
+        }
         String all = tip.isEmpty() ? more : tip + (tip.endsWith(".") ? " " : ". ") + more;
         return tip.isEmpty() || d.wrap(all, width - 16, 3).size() <= 2 ? all : tip;
     }
@@ -534,7 +575,12 @@ public class LogicConfigScreen extends GuiScreen {
     }
 
     private void press(Row row) {
-        row.press(form);
+        form.begin();   // a theme button changes many settings: one step to undo
+        try {
+            row.press(form);
+        } finally {
+            form.end();
+        }
         if (current(Minecraft.getMinecraft()) == this) {   // unless the button opened another screen
             go(page);
         }
@@ -543,9 +589,13 @@ public class LogicConfigScreen extends GuiScreen {
     /** Opens the color picker for a color; every color tried there shows in the preview. */
     private void pick(Row row) {
         String before = form.get(row.key), start = form.shown(row.key);
+        form.begin();   // every color tried in the picker is one step
         LogicColorScreen.Example example = preview == null ? null : (d, x0, y0, x1, y1) -> preview.draw(d, this, x0, y0, x1, y1);
         open(Minecraft.getMinecraft(), new LogicColorScreen(label(row), start,
-                color -> form.set(row.key, color.equals(start) ? before : color), () -> go(page), example));
+                color -> form.set(row.key, color.equals(start) ? before : color), () -> {
+            form.end();
+            go(page);
+        }, example));
     }
 
     public void pressReset() {
@@ -569,9 +619,78 @@ public class LogicConfigScreen extends GuiScreen {
         onClose();
     }
 
-    /** Back to the screen before, without saving. */
+    /** Back to the screen before, without saving. Asks once if there are changes. */
     public void onClose() {
+        int n = form.unsaved();
+        if (n > 0 && form.asksBeforeClosing() && !(asked && message != null)) {
+            asked = true;
+            message = n == 1 ? text("logiclib.config.unsaved_one", "1 change isn't saved. Cancel again to drop it.")
+                    : text("logiclib.config.unsaved", n + " changes aren't saved. Cancel again to drop them.", n);
+            messageIsProblem = true;
+            return;
+        }
         open(Minecraft.getMinecraft(), parent);
+    }
+
+    // ---- undo and reset one (0.7.0) ----
+
+    /** Takes back the last change and shows its page. */
+    public void pressUndo() {
+        moved(form.undo(), "logiclib.config.undone", "Undone: ");
+    }
+
+    /** Does the last undone change again. */
+    public void pressRedo() {
+        moved(form.redo(), "logiclib.config.redone", "Done again: ");
+    }
+
+    private void moved(List<Row> changed, String key, String fallback) {
+        if (changed.isEmpty()) {
+            return;
+        }
+        Row row = changed.get(0);
+        String what = changed.size() > 1 ? text("logiclib.config.found", changed.size() + " settings", changed.size()) : label(row);
+        int target = page;
+        boolean elsewhere = changed.size() == 1 && !rows().contains(row);
+        if (elsewhere) {
+            target = form.pageOf(row);
+        }
+        LogicConfigScreen next = elsewhere ? new LogicConfigScreen(parent, form, preview, target, null, false, 0)
+                : new LogicConfigScreen(parent, form, preview, target, query, onlyChanged, back);
+        next.message = text(key, fallback + what, what);
+        to(next);
+    }
+
+    /** Right-click (or a click on the yellow mark): this setting back to its default. False if there's nothing to do there. */
+    boolean resetAt(double mouseX, double mouseY, int button) {
+        int i = (int) Math.floor((mouseY - TOP) / ROW_H);
+        boolean mark = button == 0 && mouseX >= left() - 7 && mouseX < left();
+        if (i < 0 || i >= rows().size() || !mark && (button != 1 || mouseX < left() || mouseX >= left() + LABEL_W + FIELD_W)) {
+            return false;
+        }
+        Row row = rows().get(i);
+        if (!form.reset(row.key)) {
+            return false;
+        }
+        String what = label(row);
+        show(page, text("logiclib.config.one_reset", what + " is back to its default.", what), false);
+        return true;
+    }
+
+    /** Self-test: right-clicks this row. */
+    boolean rightClick(String key) {
+        for (int i = 0; i < rows().size(); i++) {
+            if (rows().get(i).key.equals(key)) {
+                return resetAt(left() + 10, TOP + i * ROW_H + 5, 1);
+            }
+        }
+        return false;
+    }
+
+    /** Self-test: the text on the Save button. */
+    String saveText() {
+        labels();
+        return saveButton.displayString;
     }
 
     /** Self-test: drags this row's slider (0 to 1). False if it isn't a slider here. */
@@ -689,6 +808,7 @@ public class LogicConfigScreen extends GuiScreen {
                 preview.draw(d, this, x0, TOP, x1, Math.min(height - 50, TOP + SettingsForm.ROWS * ROW_H));
             }
         }
+        labels();
         frames++;
     }
 
