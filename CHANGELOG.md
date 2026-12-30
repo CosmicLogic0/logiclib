@@ -6,6 +6,9 @@
 - One line of code gives a mod its Config button in the Mods list on Forge, NeoForge and Forge 1.12.2, and in Mod Menu on Fabric.
 - For mod makers: `LogicConfigScreen.register(MOD_ID, CONFIG)` makes the screen from the config itself. `SettingsForm` builds your own pages, `.preview(...)` draws a live example next to the settings, and `LogicDraw` is one drawing API for every Minecraft version.
 
+**Fixed**
+- No more "Error reading optional pack metadata for mod/logiclib" warning when NeoForge 26.1 or newer starts.
+
 ## 0.2.0
 **Improved**
 - One bad value in a config file no longer resets the whole file. Only that setting goes back to its default, and the log says which one it was and what was wrong. This helps every mod that keeps its settings with LogicLib.
