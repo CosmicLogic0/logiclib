@@ -115,6 +115,7 @@ jobs:
           if [ -f fabric-server.jar ]; then CMD="java -Xmx2G -jar fabric-server.jar nogui"; elif [ -f run.sh ]; then CMD="bash run.sh nogui"; else CMD="java -jar $(ls forge-*.jar | grep -v installer | head -1) nogui"; fi
           echo "start: $CMD"
           cd ..
+          set -o pipefail   # without it the result of tee counts, and a failed test passed
           bash ci/server-test.sh server "LogicLib loaded on $NAME" -- $CMD 2>&1 | tee server-test.log
       - name: Client test files
         if: always() && steps.jar.outputs.file != ''
